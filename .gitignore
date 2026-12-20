@@ -1,0 +1,7 @@
+.brol/
+
+# Environment variables files
+.env
+.env.local
+.claude/sounds/
+.claude/settings.local.json

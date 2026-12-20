@@ -1,0 +1,122 @@
+// The Docker agent deployer: serves the deployer contract and runs each published agent in a Docker container.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/contract"
+	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/deployer"
+	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/docker"
+	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/keycloak"
+	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/registry"
+	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/secrets"
+)
+
+func main() {
+	// The runtime image has no shell nor curl: the container healthcheck calls the binary itself.
+	if len(os.Args) > 2 && os.Args[1] == "healthcheck" {
+		if _, err := net.DialTimeout("tcp", os.Args[2], 2*time.Second); err != nil {
+			slog.Error("healthcheck failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if err := run(context.Background()); err != nil {
+		slog.Error("failed to start the agent deployer", "error", err)
+		os.Exit(1)
+	}
+}
+
+// No default for an address, a path or a credential: a forgotten variable stops the start instead of pointing
+// elsewhere.
+type environment struct{ missing []string }
+
+func (e *environment) required(name string) string {
+	value := os.Getenv(name)
+	if value == "" {
+		e.missing = append(e.missing, name)
+	}
+	return value
+}
+
+func optional(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func run(ctx context.Context) error {
+	env := &environment{}
+	issuer := env.required("KEYCLOAK_ISSUER")
+	clientID, clientSecret := env.required("DEPLOYER_CLIENT_ID"), env.required("DEPLOYER_CLIENT_SECRET")
+	registryURL, vaultURL := env.required("AGENT_REGISTRY_URL"), env.required("OPENBAO_URL")
+	vaultToken, keysURL := env.required("OPENBAO_TOKEN"), env.required("LLM_KEY_REGISTRY_URL")
+	llmBaseURL, dockerURL := env.required("LLM_BASE_URL"), env.required("DOCKER_API_URL")
+	runtimeConfig := docker.Config{
+		Network:           env.required("AGENTS_NETWORK"),
+		Project:           env.required("AGENTS_PROJECT"),
+		DefinitionsVolume: env.required("DEFINITIONS_VOLUME"),
+	}
+	if len(env.missing) > 0 {
+		return fmt.Errorf("missing variables: %s", strings.Join(env.missing, ", "))
+	}
+	startTimeout, err := seconds("AGENT_START_TIMEOUT_SECONDS", 60)
+	if err != nil {
+		return err
+	}
+	runtimeConfig.StartTimeout = startTimeout
+
+	runtime, err := docker.New(dockerURL, runtimeConfig)
+	if err != nil {
+		return err
+	}
+	ownToken := keycloak.NewClientCredentials(issuer, clientID, clientSecret, optional("AGENT_REGISTRY_SCOPE", "agent-registry"))
+	catalog, err := registry.New(registryURL, optional("AGENT_REGISTRY_RUNTIME", "external"), ownToken.Token, 60*time.Second)
+	if err != nil {
+		return err
+	}
+	vault, err := secrets.NewVault(vaultURL, vaultToken)
+	if err != nil {
+		return err
+	}
+	llmKeys, err := secrets.NewLLMKeys(keysURL)
+	if err != nil {
+		return err
+	}
+	core := deployer.New(runtime, catalog, deployer.NewSecrets(vault, llmKeys), deployer.Config{
+		// Plain containers: the secrets are in the agent's environment and its egress is open.
+		Guarantees: deployer.Guarantees{Runtime: "docker", Isolation: "container"},
+		LLMBaseURL: llmBaseURL,
+		// The pull of the image on a first start, the start itself, then the declaration.
+		DeployTimeout: startTimeout + 5*time.Minute,
+	})
+	callers := keycloak.NewCallers(ctx, issuer, optional("DEPLOYER_AUDIENCE", "agent-deployer"))
+	server := &http.Server{
+		Addr:              optional("DEPLOYER_ADDRESS", ":8080"),
+		Handler:           contract.Handler(core, callers),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	slog.Info("agent deployer listening", "address", server.Addr)
+	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func seconds(name string, fallback int) (time.Duration, error) {
+	value, err := strconv.Atoi(optional(name, strconv.Itoa(fallback)))
+	if err != nil || value <= 0 {
+		return 0, fmt.Errorf("%s must be a positive number of seconds", name)
+	}
+	return time.Duration(value) * time.Second, nil
+}

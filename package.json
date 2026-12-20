@@ -1,0 +1,20 @@
+{
+  "name": "agent-deployer",
+  "private": true,
+  "description": "Agent Deployer: runs the AI agents a company publishes on its own runtime, draws their secrets and offers them in the chat through Agent Registry. Docker first, one contract for every runtime.",
+  "license": "Apache-2.0",
+  "keywords": ["ai-agents", "agent-deployer", "docker-agent", "ag-ui", "agent-registry", "openbao", "sovereign-ai", "self-hosted", "enterprise-ai"],
+  "scripts": {
+    "stack:up": "scripts/agent-runtime.sh up && docker compose -f compose.yml -f compose.dev.yml up -d --build --wait agent-deployer && scripts/agent-runtime.sh apply && echo 'Deployer: http://localhost:12123, registry: http://localhost:12122, Keycloak: http://localhost:8180'",
+    "stack:down": "scripts/stack-down.sh",
+    "stack:verify": "scripts/integration.sh",
+    "check": "scripts/check.sh",
+    "fix": "gofmt -w packages",
+    "test": "for p in packages/*/go.mod; do (cd \"$(dirname \"$p\")\" && go test ./...) || exit 1; done",
+    "ci:check": "scripts/check.sh",
+    "ci:stack": "scripts/integration.sh",
+    "image:build": "docker build -t ghcr.io/la-fabrique/agent-deployer/agent-deployer:dev packages/agent-deployer",
+    "adr:compact": "node .claude/skills/compact-adrs/scripts/adr-compact.mjs",
+    "worktree:merge": ".claude/skills/merge-worktree/scripts/worktree-merge.sh"
+  }
+}

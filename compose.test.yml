@@ -1,0 +1,46 @@
+# The integration tests, run inside the Compose network: they reach Keycloak at the same address as the deployer, so
+# the tokens they get carry the issuer it expects, and they reach the agents on the agents network, as the chat does.
+#   docker compose -f compose.yml -f compose.dev.yml -f compose.test.yml …   (npm run stack:verify)
+services:
+  integration-tests:
+    image: golang:1.27.4-alpine
+    profiles: [test]
+    working_dir: /src/packages/agent-deployer
+    command: ["go", "test", "-tags=integration", "-count=1", "./internal/integration/..."]
+    environment:
+      AGENT_DEPLOYER_URL: http://agent-deployer:8080
+      AGENT_REGISTRY_URL: http://agent-registry:8080
+      KEYCLOAK_TOKEN_URL: http://keycloak:8180/realms/agents/protocol/openid-connect/token
+      LLM_KEY_REGISTRY_URL: http://dev-registry-llm-key:15000
+      VAULT_URL: http://openbao:8200
+      VAULT_TOKEN: dev-integration-tests-vault-token
+      # Built by scripts/integration.sh (the build profile of dev-agent), never pushed to a registry.
+      AGENT_IMAGE: agent-deployer-dev-agent:dev
+      # The tests write here the published versions the factory would write.
+      DEFINITIONS_DIR: /definitions
+      CGO_ENABLED: "0"
+      GOFLAGS: -mod=readonly
+    networks: [default, agents]
+    volumes:
+      - .:/src:ro
+      - definitions:/definitions
+      - go-cache:/go/pkg/mod
+      - go-build-cache:/root/.cache/go-build
+    depends_on:
+      agent-deployer:
+        condition: service_healthy
+
+  # The image of the agents the tests publish: built only, the deployer starts it.
+  dev-agent:
+    build: packages/dev-agent
+    image: agent-deployer-dev-agent:dev
+    profiles: [build]
+
+networks:
+  agents:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME}-runtime_agents
+
+volumes:
+  go-cache:
+  go-build-cache:

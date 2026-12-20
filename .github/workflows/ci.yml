@@ -1,0 +1,118 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One group per commit outside pull requests: a run of main replaced by a newer one would skip the image of its push.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A pull request that changes only docs/, design/, README.md or CLAUDE.md skips the checks: a skipped job still satisfies a
+  # required check, whereas a workflow left out by a paths filter would leave it pending. The whole pull request is compared with its
+  # base, not the last push: a push of docs alone must not hide code that failed before.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          if [ -n "$BASE" ] && git fetch -q --depth=1 "https://github.com/${{ github.repository }}" "$BASE" "$HEAD" \
+            && git diff --quiet "$BASE" "$HEAD" -- . ':(exclude)docs/' ':(exclude)design/' \
+              ':(exclude)README.md' ':(exclude)CLAUDE.md'; then
+            echo code=false >> "$GITHUB_OUTPUT"
+          else
+            echo code=true >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    name: check
+    needs: scope
+    # Runs unless the scope was read and found to be docs only: a failed scope must not let a pull request through.
+    if: ${{ !cancelled() && !(needs.scope.result == 'success' && needs.scope.outputs.code == 'false') }}
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout creates a SHA-1 repository and cannot fetch from this SHA-256 one.
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git fetch -q --depth=1 "https://github.com/${{ github.repository }}" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.11
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: packages/agent-deployer/go.mod
+          cache: false
+      - run: npm run ci:check
+
+  integration:
+    name: integration
+    needs: scope
+    if: ${{ !cancelled() && !(needs.scope.result == 'success' && needs.scope.outputs.code == 'false') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git fetch -q --depth=1 "https://github.com/${{ github.repository }}" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      # The tests run in a container of the stack's network: nothing to install on the runner but Docker and Node.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.11
+      - run: npm run ci:stack
+      - if: ${{ failure() }}
+        run: docker compose -f compose.yml -f compose.dev.yml logs --no-color agent-deployer agent-registry keycloak openbao
+
+  # The image is published for a push to main only when the code or its build changed.
+  changes:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.diff.outputs.image }}
+    steps:
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          # A first push or a rewritten history leaves no previous commit to compare with: publish.
+          if [ -n "${BEFORE//0/}" ] && git fetch -q --depth=1 "https://github.com/${{ github.repository }}" "$BEFORE" "$AFTER" \
+            && git diff --quiet "$BEFORE" "$AFTER" -- packages/agent-deployer; then
+            echo image=false >> "$GITHUB_OUTPUT"
+          else
+            echo image=true >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: [check, integration, changes]
+    if: needs.changes.outputs.image == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-image.yml

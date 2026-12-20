@@ -1,0 +1,30 @@
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-image.yml
+
+  release:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/${{ github.repository }}/agent-deployer
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          prerelease=$([[ "$version" == *-* ]] && echo --prerelease || true)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes $prerelease \
+            --notes "$(printf 'Image:\n\n```\ndocker pull %s:%s\n```\n' "$IMAGE" "$version")"

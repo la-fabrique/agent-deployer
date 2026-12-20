@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: LLM key registry — management API (subset written by the agent deployer)
+  version: "main-2026-11"
+  description: |
+    Management API of the LLM key registry, served on its admin address (port 15000 by default,
+    without authentication). The LLM accepts a call only with a key declared here, limited to the
+    models of that key.
+
+    The agent deployer gives each published agent its own key:
+    - it draws the key itself and declares only its hash (`keyHash`): the registry never holds the key,
+      only the agent's container does;
+    - it declares the key with the agent's name in `metadata.agent` and the agent's models in
+      `allowedModels`; the registry gives the key its `id`;
+    - on republication, it revokes the agent's previous keys (`DELETE`) once the new agent answers.
+
+    The same path serves other kinds (`/api/config/resources/{kind}`); only `llm.apiKey` is described here.
+    Only the fields read or written by the agent deployer are described; the others are accepted as they are.
+servers:
+  - url: http://localhost:15000
+    description: default admin address
+paths:
+  /api/config/resources/llm.apiKey:
+    get:
+      operationId: listLlmKeys
+      summary: Declared keys, each with its metadata (never the key itself)
+      responses:
+        "200":
+          description: Keys
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigResourcesResponse"
+              examples:
+                oneAgentKey:
+                  summary: the key of one published agent
+                  value:
+                    resources:
+                      - kind: llm.apiKey
+                        id: 3f6c1d2e-8a41-4c5b-9e0f-2b7d9a1c4e55
+                        value:
+                          keyHash: "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                          allowedModels: [claude-sonnet-4-0]
+                          metadata: { agent: support-rh }
+                        source: database
+    put:
+      operationId: declareLlmKeys
+      summary: Declares new keys; the registry gives each its id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resources]
+              properties:
+                resources:
+                  type: array
+                  items:
+                    type: object
+                    required: [value]
+                    properties:
+                      value: { $ref: "#/components/schemas/LlmKey" }
+            examples:
+              publishedAgent:
+                summary: key of a published agent
+                value:
+                  resources:
+                    - value:
+                        keyHash: "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                        allowedModels: [claude-sonnet-4-0]
+                        metadata: { agent: support-rh }
+      responses:
+        "200":
+          description: Keys declared, with the id given to each
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigResourcesResponse"
+        "400":
+          description: Invalid key (metadata field with a reserved prefix, for instance)
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Read-only interface ("UI is configured as read-only")
+          content:
+            text/plain:
+              schema: { type: string }
+  /api/config/resources/llm.apiKey/{id}:
+    delete:
+      operationId: revokeLlmKey
+      summary: Revokes a key; the LLM refuses it from then on
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Key revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  message: { type: string }
+        "403":
+          description: Read-only interface ("UI is configured as read-only")
+          content:
+            text/plain:
+              schema: { type: string }
+        "404":
+          description: No key with this id
+          content:
+            text/plain:
+              schema: { type: string }
+components:
+  schemas:
+    ConfigResourcesResponse:
+      type: object
+      required: [resources]
+      properties:
+        resources:
+          type: array
+          items: { $ref: "#/components/schemas/ConfigResource" }
+    ConfigResource:
+      type: object
+      required: [kind, id, value, source]
+      properties:
+        kind: { type: string, const: llm.apiKey }
+        id: { type: string, description: "given by the registry when the key is declared" }
+        value: { $ref: "#/components/schemas/LlmKey" }
+        source: { type: string, enum: [file, database] }
+        revision: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    LlmKey:
+      type: object
+      properties:
+        keyHash:
+          type: string
+          pattern: "^sha256:[0-9a-f]{64}$"
+          description: SHA-256 of the key the agent presents to the LLM
+        key:
+          type: string
+          description: the key itself, instead of keyHash; the agent deployer never sends it
+        allowedModels:
+          type: [array, "null"]
+          items: { type: string }
+          description: models the key may call; omitted, no limit; empty, no model
+        metadata:
+          type: object
+          properties:
+            agent: { type: string, description: "name of the published agent that holds the key" }
+          description: free fields; the registry adds its own under a reserved prefix
+      oneOf:
+        - required: [keyHash]
+        - required: [key]

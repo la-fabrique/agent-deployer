@@ -1,0 +1,109 @@
+# Development
+
+The agent deployer runs the agents a company publishes on its runtime: it serves the deployer contract, draws each
+agent's token and LLM key, starts the agent and declares it in the agent registry. This repository holds the Docker
+deployer. Architecture: `design/architecture/` ([model](../design/architecture/workspace.html),
+[decisions](../design/architecture/decisions/), [contract](../design/architecture/contracts/agent-deployer.openapi.yaml)).
+
+## Layout
+
+| Package | Content |
+|---|---|
+| `packages/agent-deployer` | the deployer (Go module, archetype `go-service`): `cmd/agent-deployer` and `internal/`, detailed below |
+| `packages/dev-agent` | stands in for a published agent's image: serves port 8084 behind its token and tells what it was started with; stops when its version holds no definition |
+| `packages/dev-registry-llm-key` | stands in for the company's LLM key registry (management API, [contract](../design/architecture/contracts/llm-key-registry.openapi.yaml)); `PUT /scenario` with `dev`, `read-only` or `unreachable` |
+| `packages/iam-keycloak` | development Keycloak image and realm `agents` |
+| `packages/vault-openbao` | development OpenBao configuration: mounts, policies and tokens |
+
+In `packages/agent-deployer`:
+
+| Path | Content |
+|---|---|
+| `cmd/agent-deployer/main.go` | reads the configuration and assembles the rest; `agent-deployer healthcheck <host:port>` is the container healthcheck (the image has no shell) |
+| `internal/contract` | the HTTP contract and the check of each caller's token |
+| `internal/deployer` | the runtime-neutral core: requests, states, secrets, replacement and removal |
+| `internal/docker` | the Docker runtime, through the Docker Engine API |
+| `internal/registry` | declares and withdraws the agents in the agent registry, on its `External` runtime |
+| `internal/secrets` | the vault (agent tokens, company tools' access) and the LLM key registry |
+| `internal/keycloak` | checks the callers' tokens and gets the deployer's own |
+| `internal/integration` | integration tests (build tag `integration`) against the running stack |
+
+## Commands
+
+| Command | Effect |
+|---|---|
+| `npm run stack:up` | the runtime, then the deployer and the company's systems standing in, all in memory: deployer on http://localhost:12123, registry on http://localhost:12122, Keycloak on http://localhost:8180, OpenBao on http://localhost:8200, LLM key registry on http://localhost:15002 (`AGENT_DEPLOYER_PORT`, `AGENT_REGISTRY_PORT`, `KEYCLOAK_PORT`, `OPENBAO_PORT`, `LLM_KEY_REGISTRY_PORT` move the host ports) |
+| `npm run stack:down` | removes the published agents, the stack and the runtime |
+| `npm run check [-- <package>]` | for each Go package: gofmt, go vet (integration tests included), unit tests, file layout and size |
+| `npm run fix` | gofmt on every file |
+| `npm test` | unit tests only |
+| `npm run stack:verify [-- -run <regexp>]` | starts the stack if needed, builds `dev-agent` and runs the integration tests inside its network; the stack stays up |
+| `npm run ci:check`, `npm run ci:stack` | what the CI jobs `check` and `integration` run |
+| `npm run image:build` | builds the image `ghcr.io/la-fabrique/agent-deployer/agent-deployer:dev` |
+| `npm run adr:compact [-- --apply]` | ADR compaction (skill `compact-adrs`) |
+| `npm run worktree:merge -- <worktree>` | merges a worktree into main (skill `merge-worktree`) |
+
+Requirements: Docker with Compose, Go (version of `packages/agent-deployer/go.mod`), `jq` and `curl`; Node only for
+the npm scripts.
+
+### Stack
+
+```
+                         control network                agents network
+caller ──PUT /agents──▶ agent-deployer ──▶ agent-docker-proxy ──▶ Docker ──▶ agent-<name> ◀── chat, tests
+                          │  │  │  └──▶ Keycloak (its token, the callers' tokens)
+                          │  │  └─────▶ agent-registry (declares the agent on the External runtime)
+                          │  └────────▶ OpenBao (writes agent-tokens/<name>, reads company-tools/<tool>)
+                          └───────────▶ dev-registry-llm-key (declares the key's hash, revokes the previous ones)
+```
+
+- The runtime (`compose.runtime.yml`) is its own Compose project, `<project>-runtime`, started first by
+  `scripts/agent-runtime.sh up`: it creates the `agents` and `control` networks. `scripts/agent-runtime.sh apply`
+  declares the `external` runtime in the registry once it is up.
+- The agents are started by the deployer, not by Compose: `scripts/remove-published-agents.sh` removes them by their
+  label `ai-build.project=<project>`, before the stack goes down.
+- An agent mounts read-only `.versions/<reference>/<digest>/` of the definitions volume (`<project>_definitions`),
+  where the factory freezes each published version. In this repository, the integration tests write it; a version
+  must exist before its agent is deployed.
+- `LLM_BASE_URL` defaults to an address that answers nothing: `dev-agent` calls no LLM. Set it to deploy a real agent.
+
+The integration tests run in a `golang` container of the Compose network (`compose.test.yml`), on the `agents` network
+too: they reach Keycloak at the address the deployer knows, and each agent at the address the chat would use. They
+stand in for the factory (`agent-publisher` client), the chat (reads the tokens in the vault) and the IT (enters the
+company tools' access).
+
+## Configuration
+
+| Variable | Meaning |
+|---|---|
+| `KEYCLOAK_ISSUER` | issuer of the company's Keycloak realm, required |
+| `DEPLOYER_AUDIENCE` | audience a caller's token must carry, `agent-deployer` by default; the token must also carry the realm role `agent-publisher` |
+| `DEPLOYER_CLIENT_ID`, `DEPLOYER_CLIENT_SECRET` | the deployer's own client, required; its token writes the agent registry |
+| `AGENT_REGISTRY_URL` | the agent registry, required |
+| `AGENT_REGISTRY_SCOPE` | scope of the deployer's token for the registry, `agent-registry` by default |
+| `AGENT_REGISTRY_RUNTIME` | the registry's `External` runtime the agents are declared on, `external` by default |
+| `OPENBAO_URL`, `OPENBAO_TOKEN` | the vault and the deployer's token, required: writes `agent-tokens/<agent>` (kv v1), reads `company-tools/<tool>` (kv v2) |
+| `LLM_KEY_REGISTRY_URL` | management API of the LLM key registry, required |
+| `LLM_BASE_URL` | the LLM the agents call, given to them in the native variable of their provider, required |
+| `DOCKER_API_URL` | the Docker proxy, required |
+| `AGENTS_NETWORK` | the network the agents join, required |
+| `AGENTS_PROJECT` | prefixes the containers' names and labels them, required |
+| `DEFINITIONS_VOLUME` | the volume of the published versions, required |
+| `AGENT_START_TIMEOUT_SECONDS` | how long an agent may take to answer, 60 by default |
+| `DEPLOYER_ADDRESS` | listen address, `:8080` by default |
+
+What other systems read, and must not change without a decision: the contract, the vault paths
+`agent-tokens/<agent>` (field `token`) and `company-tools/<tool>`, the registry annotations
+`la-fabrique.github.io/published-by`, `groups` and `auth`, the containers' labels `ai-build.*`, and the variables given
+to an agent (`AGENT_NAME`, `VERSION_DIGEST`, `AGUI_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`).
+
+## Development realm
+
+| Client or user | Role | Use |
+|---|---|---|
+| `agent-deployer` | `agent-publisher` | the deployer's own client, writes the registry |
+| `agent-publisher` | `agent-publisher` | the factory or a company pipeline: calls the deployer, declares the `external` runtime |
+| `jean` (client `company-tools-cli`, password `jean`) | `resource-admin` | a person of the IT; the deployer refuses him (403) |
+
+Vault tokens (`packages/vault-openbao/openbao.hcl`): `dev-agent-deployer-vault-token` for the deployer,
+`dev-integration-tests-vault-token` for the tests (reads the agents' tokens, writes the company tools' access).

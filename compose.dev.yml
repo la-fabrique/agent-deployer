@@ -1,0 +1,163 @@
+# Development override of compose.yml: stands in for the company's systems (Keycloak, agent registry, vault and its
+# PostgreSQL, LLM key registry), wires the deployer to them and publishes their ports on localhost. All in memory:
+# every start begins empty.
+#   docker compose -f compose.yml -f compose.dev.yml …   (npm run stack:up)
+services:
+  # http://localhost:12123 (AGENT_DEPLOYER_PORT moves the host port).
+  agent-deployer:
+    environment:
+      KEYCLOAK_ISSUER: http://keycloak:8180/realms/agents
+      # Client of the development realm, with the agent-publisher role, which holds resource-editor.
+      DEPLOYER_CLIENT_ID: agent-deployer
+      DEPLOYER_CLIENT_SECRET: agent-deployer-dev-secret
+      AGENT_REGISTRY_URL: http://agent-registry:8080
+      # Declared by scripts/agent-runtime.sh apply.
+      AGENT_REGISTRY_RUNTIME: external
+      OPENBAO_URL: http://openbao:8200
+      # Created by packages/vault-openbao/openbao.hcl, with the agent-deployer policy.
+      OPENBAO_TOKEN: dev-agent-deployer-vault-token
+      LLM_KEY_REGISTRY_URL: http://dev-registry-llm-key:15000
+      # No LLM in this stack: the test agent calls none. A real agent needs the company's LLM here.
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://llm.dev.internal}
+      DEFINITIONS_VOLUME: ${COMPOSE_PROJECT_NAME}_definitions
+    ports:
+      - "127.0.0.1:${AGENT_DEPLOYER_PORT:-12123}:8080"
+    depends_on:
+      agent-registry:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      openbao:
+        condition: service_healthy
+      dev-registry-llm-key:
+        condition: service_healthy
+
+  # The company's catalog of agents, where the chat finds them: Agent Registry (github.com/la-fabrique/agent-registry),
+  # from its released image. API on http://localhost:12122 (AGENT_REGISTRY_PORT moves the host port).
+  agent-registry:
+    image: ghcr.io/la-fabrique/agent-registry/registry-api:0.3.0-rc.1
+    environment:
+      AGENT_REGISTRY_DATABASE_URL: postgres://agentregistry:agentregistry@postgres:5432/agentregistry?sslmode=disable
+      AGENT_REGISTRY_SERVER_ADDRESS: :8080
+      AGENT_REGISTRY_ENABLE_REGISTRY_VALIDATION: "false"
+      AGENT_REGISTRY_OIDC_ISSUER: http://keycloak:8180/realms/agents
+      # Keycloak nests the realm roles.
+      AGENT_REGISTRY_OIDC_ROLES_CLAIM: realm_access.roles
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:${AGENT_REGISTRY_PORT:-12122}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/registry-api", "healthcheck", "localhost:8080"]
+      start_period: 30s
+      start_interval: 2s
+      interval: 60s
+      timeout: 2s
+      retries: 3
+
+  # One database and one owner per application, as on the company's engine.
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    configs:
+      - source: postgres-databases
+        target: /docker-entrypoint-initdb.d/databases.sql
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: the temporary server that creates the databases listens on its socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d openbao"]
+      start_period: 60s
+      start_interval: 1s
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  # The company's secrets vault: http://localhost:8200 (OPENBAO_PORT moves the host port).
+  openbao:
+    image: openbao/openbao:2.7.3
+    # The image's entrypoint adds -config=/openbao/config.
+    command: ["server"]
+    environment:
+      BAO_PG_CONNECTION_URL: postgres://openbao:openbao@postgres:5432/openbao?sslmode=disable
+      # Development key only: the vault's content is thrown away with its in-memory database.
+      BAO_STATIC_SEAL_KEY: 6f70656e62616f2d6465762d7365616c2d6b65792d6f6e6c792d666f722d6465
+      BAO_ADDR: http://127.0.0.1:8200
+    volumes:
+      - ./packages/vault-openbao/openbao.hcl:/openbao/config/openbao.hcl:ro
+    ports:
+      - "127.0.0.1:${OPENBAO_PORT:-8200}:8200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bao", "status"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 60s
+      timeout: 2s
+      retries: 3
+
+  # Stands in for the company's LLM key registry: http://localhost:15002 (LLM_KEY_REGISTRY_PORT moves the host port).
+  dev-registry-llm-key:
+    build: packages/dev-registry-llm-key
+    image: agent-deployer-dev-registry-llm-key:dev
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:${LLM_KEY_REGISTRY_PORT:-15002}:15000"
+    healthcheck:
+      test: ["CMD", "/dev-registry-llm-key", "healthcheck", "localhost:15000"]
+      interval: 2s
+      retries: 15
+
+  # Realm "agents" (packages/iam-keycloak/realm-agents.json): the deployer's callers and its own client. Tokens are
+  # always issued for http://keycloak:8180, whatever address they are asked at: a token fetched from the host on
+  # http://localhost:8180 (KEYCLOAK_PORT moves the host port) is accepted by the deployer too.
+  keycloak:
+    build: packages/iam-keycloak
+    image: agent-deployer-keycloak:dev
+    command: ["start", "--optimized", "--import-realm", "--http-enabled=true"]
+    environment:
+      # Bounded heap and C1 compilation only: enough for a developer's traffic.
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx384m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20
+      JAVA_OPTS_APPEND: -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=64m -Xss512k
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://keycloak:8180
+      KC_HTTP_PORT: "8180"
+    volumes:
+      - ./packages/iam-keycloak/realm-agents.json:/opt/keycloak/data/import/realm-agents.json:ro
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8180"
+    healthcheck:
+      # /health/ready answers UP while the realm is still being imported; the JWKS is served only once it is done.
+      # No curl in the image: hand-written HTTP request.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8180 && printf 'GET /realms/agents/protocol/openid-connect/certs HTTP/1.1\\r\\nHost: keycloak:8180\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"keys\"' <&3"]
+      start_period: 150s
+      start_interval: 2s
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+# The published versions of the agents' workspaces, as the factory writes them; the integration tests write them here.
+volumes:
+  definitions:
+
+configs:
+  postgres-databases:
+    content: |
+      CREATE ROLE agentregistry LOGIN PASSWORD 'agentregistry';
+      CREATE DATABASE agentregistry OWNER agentregistry;
+      CREATE ROLE openbao LOGIN PASSWORD 'openbao';
+      CREATE DATABASE openbao OWNER openbao;
+      REVOKE CONNECT ON DATABASE agentregistry, openbao FROM PUBLIC;

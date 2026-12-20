@@ -1,0 +1,287 @@
+openapi: 3.1.0
+info:
+  title: Agent deployer — the contract between the factory and the runtime
+  version: "0.1.0"
+  description: |
+    The factory says what a published agent needs; the deployer runs it on the company's runtime
+    (containers, micro-VMs or Kubernetes) and offers it in the chat. Every deployer serves this
+    contract: changing the runtime is installing another deployer, nothing else.
+
+    - Names and references only: no value of a secret, no path, no volume, no provider variable.
+      The deployer reads values from the company settings store; a secret's value goes only to
+      the brick that adds it to outgoing calls, toward the secret's destination.
+    - The deployer draws the agent's inbound token and its LLM key, declares the agent in the agent
+      registry where the chat reads it, and keeps that declaration true (ready, down, removed).
+    - The deployer is disposable: the registry's catalog lists the published agents; the factory
+      reads it and sends each one again to a new deployer through `PUT /agents/{name}`.
+    - It never replaces nor removes an agent of the registry that the factory did not publish.
+servers:
+  - url: http://agent-deployer:8080
+    description: default address on the platform network
+security:
+  - factory: []
+paths:
+  /guarantees:
+    get:
+      operationId: getGuarantees
+      summary: What this deployer guarantees, for every agent of the installation
+      description: The factory refuses to publish an agent whose required guarantees are not all kept.
+      responses:
+        "200":
+          description: Guarantees
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Guarantees" }
+              examples:
+                dockerToday:
+                  summary: the Docker deployer before the egress proxy
+                  value: { runtime: docker, secretOutsideAgent: false, limitedEgress: false, isolation: container }
+                microVm:
+                  value: { runtime: sbx, secretOutsideAgent: true, limitedEgress: true, isolation: micro-vm }
+  /agents:
+    get:
+      operationId: listAgents
+      summary: Every agent this deployer runs, with its state
+      responses:
+        "200":
+          description: Agents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents]
+                properties:
+                  agents:
+                    type: array
+                    items: { $ref: "#/components/schemas/AgentStatus" }
+  /agents/{name}:
+    parameters:
+      - $ref: "#/components/parameters/Name"
+    put:
+      operationId: deployAgent
+      summary: Runs the agent at this revision, or keeps it running if it already is
+      description: |
+        Idempotent: the same revision restarts nothing. A new revision replaces the agent once the
+        new one answers; until then the previous one keeps answering. Answers at once; the state
+        then moves from `starting` to `ready` or `failed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentDeployment" }
+            examples:
+              supportRh: { $ref: "#/components/examples/SupportRh" }
+      responses:
+        "202":
+          description: Accepted; read the state with GET
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentStatus" }
+        "409":
+          description: |
+            The agent requires a guarantee this deployer does not keep, or the registry holds an
+            agent of this name that the factory did not publish
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: A setting is unknown to the settings store, or a tool to the registry
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    get:
+      operationId: getAgent
+      summary: The agent's state, served revision and address
+      responses:
+        "200":
+          description: State
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentStatus" }
+        "404":
+          description: Not run by this deployer
+    delete:
+      operationId: removeAgent
+      summary: Stops the agent, withdraws it from the chat, erases its token and revokes its LLM key
+      responses:
+        "204":
+          description: Removed, or was not there
+  /agents/{name}/logs:
+    parameters:
+      - $ref: "#/components/parameters/Name"
+    get:
+      operationId: getAgentLogs
+      summary: The agent's last log lines
+      parameters:
+        - name: tail
+          in: query
+          schema: { type: integer, minimum: 1, default: 200 }
+      responses:
+        "200":
+          description: Log lines, oldest first
+          content:
+            text/plain:
+              schema: { type: string }
+        "404":
+          description: Not run by this deployer
+components:
+  securitySchemes:
+    factory:
+      type: oauth2
+      description: Keycloak token of the factory's own client, by client credentials
+      flows:
+        clientCredentials:
+          tokenUrl: https://keycloak.example/realms/la-fabrique/protocol/openid-connect/token
+          scopes: {}
+  parameters:
+    Name:
+      name: name
+      in: path
+      required: true
+      description: The agent's name, as in its accepted definition
+      schema: { $ref: "#/components/schemas/Name" }
+  schemas:
+    Name:
+      type: string
+      pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+    Guarantee:
+      type: string
+      enum: [secretOutsideAgent, limitedEgress]
+    Guarantees:
+      type: object
+      required: [runtime, secretOutsideAgent, limitedEgress, isolation]
+      properties:
+        runtime: { type: string, description: Free label for people, never read by the factory }
+        secretOutsideAgent:
+          type: boolean
+          description: A secret's value never enters the agent; it is added to outgoing calls only
+        limitedEgress:
+          type: boolean
+          description: The agent reaches only the destinations of its deployment
+        isolation: { type: string, enum: [container, micro-vm] }
+    Package:
+      type: object
+      description: |
+        The agent's whole workspace (definition, AGENTS.md, skills), as one OCI artifact. Until it
+        exists, the Docker deployer reads the same digest from the definitions volume.
+      required: [reference, digest]
+      properties:
+        reference: { type: string, examples: ["registry.example/agents/support-rh"] }
+        digest: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+    AgentDeployment:
+      type: object
+      required: [revision, engine, package, entry, auth, llm]
+      properties:
+        revision:
+          type: string
+          description: Changes with the package or the names of settings, never with a setting's value
+        engine:
+          type: object
+          description: The produced-agent image, Docker Agent at a pinned commit
+          required: [image]
+          properties:
+            image: { type: string, description: OCI reference with its digest }
+        package: { $ref: "#/components/schemas/Package" }
+        entry:
+          type: object
+          required: [protocol, port, path]
+          properties:
+            protocol: { type: string, enum: [ag-ui] }
+            port: { type: integer }
+            path: { type: string }
+        auth:
+          description: How the chat authenticates to the agent
+          oneOf:
+            - type: object
+              required: [mode]
+              properties:
+                mode: { const: static, description: The deployer draws a token and writes it to the vault }
+            - type: object
+              required: [mode, audience]
+              properties:
+                mode: { const: oidc }
+                audience: { type: string }
+        groups:
+          type: array
+          description: Groups that see the agent in the chat; empty or absent, everyone
+          items: { type: string }
+        llm:
+          type: object
+          required: [provider, models]
+          properties:
+            provider: { type: string, enum: [anthropic, openai] }
+            models: { type: array, minItems: 1, items: { type: string } }
+        tools:
+          type: array
+          description: Names of the company tools of the definition, as in the registry
+          items: { type: string }
+        settings:
+          type: object
+          properties:
+            companyVariables:
+              type: array
+              description: Names of company variables; the deployer reads their values
+              items: { type: string }
+            companySecrets:
+              type: array
+              description: Names of company secrets; each has its destination in the settings store
+              items: { type: string }
+            agentVariables:
+              type: object
+              description: Variables of this agent only, never a secret
+              additionalProperties: { type: string }
+        needs:
+          type: object
+          properties:
+            nativeTools: { type: array, items: { type: string, enum: [shell, filesystem] } }
+            scratchSpaceMb: { type: integer }
+            cpu: { type: number }
+            memoryMb: { type: integer }
+            startTimeoutSeconds: { type: integer, default: 120 }
+        requiredGuarantees:
+          type: array
+          items: { $ref: "#/components/schemas/Guarantee" }
+        telemetry:
+          type: object
+          properties:
+            otlpEndpoint: { type: string, format: uri }
+    AgentStatus:
+      type: object
+      required: [name, state]
+      properties:
+        name: { $ref: "#/components/schemas/Name" }
+        state: { type: string, enum: [starting, ready, degraded, failed] }
+        reason: { type: string, description: Readable by the agent creator; never a secret's value }
+        servedRevision: { type: string, description: The revision that answers now, if any }
+        endpoint:
+          type: object
+          required: [protocol, url]
+          properties:
+            protocol: { type: string, enum: [ag-ui] }
+            url: { type: string, format: uri }
+    Problem:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        detail: { type: string }
+  examples:
+    SupportRh:
+      summary: Paul's HR support agent
+      value:
+        revision: "7"
+        engine: { image: "registry.example/produced-agent@sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae" }
+        package:
+          reference: registry.example/agents/support-rh
+          digest: "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        entry: { protocol: ag-ui, port: 8084, path: /ag-ui }
+        auth: { mode: static }
+        groups: [human-resources]
+        llm: { provider: anthropic, models: [claude-sonnet-4-0] }
+        tools: [rh-documents]
+        settings:
+          companyVariables: [STAGING_BASE_URL]
+          companySecrets: [GITHUB_TOKEN_DOC]
+          agentVariables: { REPO_NAME: doc-produit }
+        needs: { nativeTools: [shell, filesystem], startTimeoutSeconds: 120 }
+        requiredGuarantees: [secretOutsideAgent, limitedEgress]

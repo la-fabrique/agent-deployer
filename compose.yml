@@ -1,0 +1,50 @@
+# The agent deployer alone: the company's systems (Keycloak, agent registry, vault, LLM key registry, LLM) are reached
+# at the addresses given in the environment. compose.dev.yml stands them in and wires them; compose.test.yml adds the
+# integration tests; compose.runtime.yml is the runtime the agents run on, its own Compose project.
+services:
+  # Runs the published agents on the runtime, whose Docker proxy it alone reaches, on the control network. It draws each
+  # agent's token, written in the vault for the chat, and its own LLM key, declared by its hash in the LLM key registry;
+  # it then declares the agent in the agent registry (AGENT_REGISTRY_RUNTIME, an External runtime) with its own
+  # Keycloak client. Only a token with the agent-publisher role, for the agent-deployer audience (DEPLOYER_AUDIENCE),
+  # may call it.
+  agent-deployer:
+    build: packages/agent-deployer
+    image: ghcr.io/la-fabrique/agent-deployer/agent-deployer:dev
+    environment:
+      - KEYCLOAK_ISSUER
+      - DEPLOYER_AUDIENCE
+      - DEPLOYER_CLIENT_ID
+      - DEPLOYER_CLIENT_SECRET
+      - AGENT_REGISTRY_URL
+      - AGENT_REGISTRY_SCOPE
+      - AGENT_REGISTRY_RUNTIME
+      - OPENBAO_URL
+      - OPENBAO_TOKEN
+      - LLM_KEY_REGISTRY_URL
+      # The agents reach the LLM there, in the native variables of their provider.
+      - LLM_BASE_URL
+      - AGENT_START_TIMEOUT_SECONDS
+      - DOCKER_API_URL=http://agent-docker-proxy:2375
+      - AGENTS_NETWORK=${COMPOSE_PROJECT_NAME}-runtime_agents
+      # Labels the agents' containers: scripts/remove-published-agents.sh removes them by this label.
+      - AGENTS_PROJECT=${COMPOSE_PROJECT_NAME}
+      # Holds the published versions of the agents' workspaces, written by the factory: each agent mounts its own.
+      - DEFINITIONS_VOLUME
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [default, control]
+    healthcheck:
+      test: ["CMD", "/agent-deployer", "healthcheck", "localhost:8080"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 60s
+      timeout: 2s
+      retries: 3
+
+# Created by the runtime (scripts/agent-runtime.sh up), named after this project so that worktrees stay apart.
+networks:
+  # The agent deployer and the Docker proxy only.
+  control:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME}-runtime_control

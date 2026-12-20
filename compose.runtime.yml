@@ -1,0 +1,30 @@
+# The runtime of the published agents, beside the platform: its own Compose project, named after the platform's
+# (<platform project>-runtime), started first because it creates the networks the platform joins.
+#   scripts/agent-runtime.sh up | down   (npm run stack:up, stack:down)
+# The agent deployer starts the agents here through the Docker proxy; Compose never knows them.
+services:
+  # Docker Engine API restricted to containers and images, build excluded. Only on the control network: a published
+  # agent runs shell tools, and reaching this proxy would let it start any container on the host.
+  agent-docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.1
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      POST: 1
+      DELETE: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true
+    tmpfs:
+      - /run
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [control]
+
+# The agents network, where the published agents run, is created by scripts/agent-runtime.sh: Compose creates only the
+# networks its own services join.
+networks:
+  # The agent deployer and the Docker proxy only.
+  control:
+    internal: true

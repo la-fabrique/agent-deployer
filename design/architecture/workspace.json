@@ -1,0 +1,403 @@
+{
+  "version": 1,
+  "name": "Agent Deployer",
+  "description": "Runs the agents a company publishes on its runtime and offers them in the chat",
+  "model": {
+    "people": [
+      {
+        "id": "agentCreator",
+        "name": "Agent creator",
+        "description": "Business expert who builds and publishes agents, e.g. Paul in HR"
+      },
+      {
+        "id": "businessUser",
+        "name": "Business user",
+        "description": "Employee who talks with the published agents, e.g. Marie"
+      }
+    ],
+    "softwareSystems": [
+      {
+        "id": "agentDeployer",
+        "name": "Agent Deployer",
+        "description": "Runs the published agents on the company's runtime and offers them in the chat",
+        "containers": [
+          {
+            "id": "dockerDeployer",
+            "name": "Docker deployer",
+            "description": "Serves the deployer contract and runs each published agent in a Docker container",
+            "technology": "Go, HTTP/JSON",
+            "properties": [
+              {
+                "name": "code",
+                "value": "packages/agent-deployer"
+              }
+            ]
+          },
+          {
+            "id": "dockerProxy",
+            "name": "Docker proxy",
+            "description": "Opens only the Docker API's container and image endpoints to the deployer",
+            "technology": "docker-socket-proxy",
+            "properties": [
+              {
+                "name": "code",
+                "value": "compose.runtime.yml"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dockerHost",
+        "name": "Docker host",
+        "description": "The company's Docker host where the published agents run",
+        "external": true,
+        "containers": [
+          {
+            "id": "dockerEngine",
+            "name": "Docker Engine",
+            "description": "Runs the agents' containers",
+            "technology": "Docker"
+          },
+          {
+            "id": "publishedAgent",
+            "name": "Published agent",
+            "description": "One hardened container per published agent, reachable over AG-UI",
+            "technology": "Docker Agent serve ag-ui",
+            "properties": [
+              {
+                "name": "code",
+                "value": "packages/dev-agent"
+              }
+            ]
+          },
+          {
+            "id": "definitionsVolume",
+            "name": "Definitions volume",
+            "description": "Published versions of the agents' workspaces, frozen by the factory",
+            "technology": "Docker volume",
+            "tags": [
+              "Store"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "agentFactory",
+        "name": "Agent Factory",
+        "description": "Builds the agents with their creators and publishes them",
+        "external": true
+      },
+      {
+        "id": "agentChat",
+        "name": "Agent Chat",
+        "description": "Company chat where people talk with the agents",
+        "external": true
+      },
+      {
+        "id": "agentRegistry",
+        "name": "Agent Registry",
+        "description": "Catalog of the company's agents, read by the chat",
+        "external": true
+      },
+      {
+        "id": "vault",
+        "name": "Vault",
+        "description": "Keeps the agents' tokens and the access of the company tools",
+        "external": true,
+        "properties": [
+          {
+            "name": "code",
+            "value": "packages/vault-openbao"
+          }
+        ]
+      },
+      {
+        "id": "keycloak",
+        "name": "Keycloak",
+        "description": "The company's identity provider",
+        "external": true,
+        "properties": [
+          {
+            "name": "code",
+            "value": "packages/iam-keycloak"
+          }
+        ]
+      },
+      {
+        "id": "llmKeyRegistry",
+        "name": "LLM key registry",
+        "description": "Tells the LLM which keys to accept, and for which models",
+        "external": true,
+        "properties": [
+          {
+            "name": "code",
+            "value": "packages/dev-registry-llm-key"
+          }
+        ]
+      },
+      {
+        "id": "llm",
+        "name": "LLM",
+        "description": "The company's LLM, Anthropic- or OpenAI-compatible",
+        "external": true
+      },
+      {
+        "id": "imageRegistry",
+        "name": "Image registry",
+        "description": "Holds the agents' image at pinned tags",
+        "external": true
+      }
+    ],
+    "relationships": [
+      {
+        "from": "agentCreator",
+        "to": "agentFactory",
+        "description": "Publishes agents with"
+      },
+      {
+        "from": "businessUser",
+        "to": "agentChat",
+        "description": "Talks with the published agents in"
+      },
+      {
+        "from": "agentFactory",
+        "to": "dockerDeployer",
+        "description": "Runs and removes the published agents with",
+        "technology": "HTTP/JSON, deployer contract"
+      },
+      {
+        "from": "agentFactory",
+        "to": "definitionsVolume",
+        "description": "Freezes each published version in"
+      },
+      {
+        "from": "dockerDeployer",
+        "to": "keycloak",
+        "description": "Gets its token and checks its callers' against",
+        "technology": "OIDC"
+      },
+      {
+        "from": "dockerDeployer",
+        "to": "agentRegistry",
+        "description": "Declares and withdraws the published agents in",
+        "technology": "HTTP/JSON, agentregistry API"
+      },
+      {
+        "from": "dockerDeployer",
+        "to": "vault",
+        "description": "Writes agent tokens, reads tools' access in",
+        "technology": "HTTP/JSON, KV API"
+      },
+      {
+        "from": "dockerDeployer",
+        "to": "llmKeyRegistry",
+        "description": "Declares and revokes the agents' LLM keys in",
+        "technology": "HTTP/JSON, management API"
+      },
+      {
+        "from": "dockerDeployer",
+        "to": "dockerProxy",
+        "description": "Starts and removes the agents' containers via",
+        "technology": "Docker Engine API"
+      },
+      {
+        "from": "dockerProxy",
+        "to": "dockerEngine",
+        "description": "Relays container and image calls to",
+        "technology": "Unix socket"
+      },
+      {
+        "from": "dockerEngine",
+        "to": "publishedAgent",
+        "description": "Runs",
+        "technology": "container runtime"
+      },
+      {
+        "from": "dockerEngine",
+        "to": "imageRegistry",
+        "description": "Pulls the agents' image from",
+        "technology": "OCI"
+      },
+      {
+        "from": "publishedAgent",
+        "to": "definitionsVolume",
+        "description": "Reads its published version from",
+        "technology": "read-only mount"
+      },
+      {
+        "from": "publishedAgent",
+        "to": "llm",
+        "description": "Calls with its own key",
+        "technology": "Anthropic Messages API"
+      },
+      {
+        "from": "llm",
+        "to": "llmKeyRegistry",
+        "description": "Checks the agents' keys against"
+      },
+      {
+        "from": "agentChat",
+        "to": "agentRegistry",
+        "description": "Reads the agents offered from"
+      },
+      {
+        "from": "agentChat",
+        "to": "vault",
+        "description": "Reads each agent's token from"
+      },
+      {
+        "from": "agentChat",
+        "to": "publishedAgent",
+        "description": "Talks with",
+        "technology": "AG-UI"
+      }
+    ]
+  },
+  "views": [
+    {
+      "type": "systemContext",
+      "key": "context",
+      "scope": "agentDeployer",
+      "title": "Agent Deployer - system context"
+    },
+    {
+      "type": "container",
+      "key": "containers",
+      "scope": "agentDeployer",
+      "title": "Agent Deployer - containers"
+    },
+    {
+      "type": "container",
+      "key": "dockerHostContainers",
+      "scope": "dockerHost",
+      "title": "Docker host - containers"
+    },
+    {
+      "type": "dynamic",
+      "key": "publishAnAgent",
+      "scope": "agentDeployer",
+      "title": "Paul publishes the HR support agent",
+      "description": "The deployer draws the agent's secrets, starts it and declares it once it answers.",
+      "steps": [
+        {
+          "from": "agentCreator",
+          "to": "agentFactory",
+          "description": "Publishes the HR support agent"
+        },
+        {
+          "from": "agentFactory",
+          "to": "definitionsVolume",
+          "description": "Freezes the published version"
+        },
+        {
+          "from": "agentFactory",
+          "to": "dockerDeployer",
+          "description": "PUT /agents/support-rh"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "keycloak",
+          "description": "Checks the factory's token"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "vault",
+          "description": "Reads the access of the agent's tools"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "llmKeyRegistry",
+          "description": "Declares the new key's hash for its models"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "vault",
+          "description": "Writes the agent's new token"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "dockerProxy",
+          "description": "Starts the agent's container"
+        },
+        {
+          "from": "dockerProxy",
+          "to": "dockerEngine",
+          "description": "Creates and starts the container"
+        },
+        {
+          "from": "dockerEngine",
+          "to": "publishedAgent",
+          "description": "Runs support-rh"
+        },
+        {
+          "from": "publishedAgent",
+          "to": "definitionsVolume",
+          "description": "Reads its published version"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "agentRegistry",
+          "description": "Declares support-rh once it answers"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "llmKeyRegistry",
+          "description": "Revokes the agent's previous keys"
+        }
+      ]
+    },
+    {
+      "type": "dynamic",
+      "key": "useAPublishedAgent",
+      "scope": "dockerHost",
+      "title": "Marie uses the published agent in the chat",
+      "description": "The chat reaches the agent with the token the deployer wrote; the agent calls the LLM with its own key.",
+      "steps": [
+        {
+          "from": "businessUser",
+          "to": "agentChat",
+          "description": "Asks the HR support agent a question"
+        },
+        {
+          "from": "agentChat",
+          "to": "agentRegistry",
+          "description": "Reads the agents offered to Marie's groups"
+        },
+        {
+          "from": "agentChat",
+          "to": "vault",
+          "description": "Reads the token of support-rh"
+        },
+        {
+          "from": "agentChat",
+          "to": "publishedAgent",
+          "description": "Sends Marie's message with the token"
+        },
+        {
+          "from": "publishedAgent",
+          "to": "definitionsVolume",
+          "description": "Reads its published version"
+        },
+        {
+          "from": "publishedAgent",
+          "to": "llm",
+          "description": "Calls the LLM with its own key"
+        },
+        {
+          "from": "llm",
+          "to": "llmKeyRegistry",
+          "description": "Checks the key and the model"
+        }
+      ]
+    }
+  ],
+  "styles": {
+    "elements": [
+      {
+        "tag": "Store",
+        "shape": "cylinder"
+      }
+    ]
+  }
+}
