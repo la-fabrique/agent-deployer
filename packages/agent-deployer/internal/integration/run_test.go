@@ -141,6 +141,17 @@ func TestTheAgentStartsWithTheAccessOfItsCompanyToolsOnly(t *testing.T) {
 	}
 }
 
+func TestTheAgentIsGivenTheCollectorOfTheInstallation(t *testing.T) {
+	name := uniqueName(t)
+
+	status := deploy(t, name, deployment(t, "1", publishedVersion(t, name, definition)))
+
+	agent, _ := callAgent(t, status, agentToken(t, name))
+	if got := agent.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"]; got != env(t, "AGENTS_OTLP_ENDPOINT") {
+		t.Fatalf("the agent sends its traces to %q", got)
+	}
+}
+
 // assertNothingLeft checks that no container, token, LLM key or registry declaration of the agent remains.
 func assertNothingLeft(t *testing.T, name string) {
 	t.Helper()

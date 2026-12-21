@@ -2,6 +2,11 @@
 # the tokens they get carry the issuer it expects, and they reach the agents on the agents network, as the chat does.
 #   docker compose -f compose.yml -f compose.dev.yml -f compose.test.yml …   (npm run stack:verify)
 services:
+  agent-deployer:
+    environment:
+      # Nothing answers there: the tests read the address the agent was given.
+      OTEL_EXPORTER_OTLP_ENDPOINT: &otlp-endpoint http://otel-collector.dev.internal:4318
+
   integration-tests:
     image: golang:1.27.4-alpine
     profiles: [test]
@@ -16,6 +21,7 @@ services:
       VAULT_TOKEN: dev-integration-tests-vault-token
       # Built by scripts/integration.sh (the build profile of dev-agent), never pushed to a registry.
       AGENT_IMAGE: agent-deployer-dev-agent:dev
+      AGENTS_OTLP_ENDPOINT: *otlp-endpoint
       # The tests write here the published versions the factory would write.
       DEFINITIONS_DIR: /definitions
       CGO_ENABLED: "0"

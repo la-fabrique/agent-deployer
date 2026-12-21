@@ -147,6 +147,12 @@
         "name": "Image registry",
         "description": "Holds the agents' image at pinned tags",
         "external": true
+      },
+      {
+        "id": "otelCollector",
+        "name": "OpenTelemetry Collector",
+        "description": "The company's collector, receives the agents' traces",
+        "external": true
       }
     ],
     "relationships": [
@@ -230,6 +236,12 @@
         "to": "llm",
         "description": "Calls with its own key",
         "technology": "Anthropic Messages API"
+      },
+      {
+        "from": "publishedAgent",
+        "to": "otelCollector",
+        "description": "Sends its traces to",
+        "technology": "OTLP"
       },
       {
         "from": "llm",

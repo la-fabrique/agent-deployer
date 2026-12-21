@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"time"
 )
 
@@ -15,6 +16,7 @@ type Config struct {
 	Guarantees Guarantees
 	// The platform's LLM, which accepts only the keys declared in the LLM key registry.
 	LLMBaseURL string
+	Telemetry  Telemetry
 	// Bounds a whole start: pulling the image, starting the agent and declaring it.
 	DeployTimeout time.Duration
 }
@@ -149,13 +151,14 @@ func provider(deployment Deployment) struct{ key, baseURL string } {
 func (d *Deployer) workloadOf(deployment Deployment, access ToolAccess) (Workload, error) {
 	llm := provider(deployment)
 	platform := []string{"AGENT_NAME", "VERSION_DIGEST", llm.baseURL, llm.key, tokenVariable}
-	for _, variable := range platform {
-		if _, taken := access.Env[variable]; taken {
+	for _, variable := range slices.Sorted(maps.Keys(access.Env)) {
+		if slices.Contains(platform, variable) || d.config.Telemetry.reserves(variable) {
 			return Workload{}, fmt.Errorf("%w: a company tool's access names the platform's variable %s", ErrInvalid, variable)
 		}
 	}
 	env := map[string]string{}
 	maps.Copy(env, access.Env)
+	maps.Copy(env, d.config.Telemetry.env)
 	env["AGENT_NAME"] = deployment.Name
 	env["VERSION_DIGEST"] = deployment.Package.Digest
 	env[llm.baseURL] = d.config.LLMBaseURL
