@@ -1,9 +1,9 @@
 ---
-status: accepted
+status: superseded
 date: 2026-12-21
 elements: [dockerDeployer, publishedAgent, otelCollector]
 supersedes: null
-superseded-by: null
+superseded-by: "0008"
 ---
 # 0007. The address of the OpenTelemetry Collector is a setting of the deployer
 

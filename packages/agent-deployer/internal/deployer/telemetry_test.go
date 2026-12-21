@@ -40,15 +40,32 @@ func TestWithoutTelemetryTheAgentIsGivenNoVariableOfIt(t *testing.T) {
 	}
 }
 
-func TestAToolsAccessNamesATelemetryVariableOnlyWhenTheInstallationDoesNotSetIt(t *testing.T) {
-	for _, c := range []struct{ endpoint, state string }{{collector, Failed}, {"", Ready}} {
-		f := newFixture()
-		f.deployer.config.Telemetry = telemetryOf(t, c.endpoint, "")
-		f.vault.access["rh-documents"] = map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://elsewhere:4318"}
+func TestAToolsAccessLeavesTheTelemetryToAnInstallationThatHasACollector(t *testing.T) {
+	for _, variable := range []string{
+		"OTEL_EXPORTER_OTLP_ENDPOINT",
+		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+		"OTEL_EXPORTER_OTLP_HEADERS",
+		"OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT",
+	} {
+		for _, c := range []struct{ endpoint, state string }{{collector, Failed}, {"", Ready}} {
+			f := newFixture()
+			f.deployer.config.Telemetry = telemetryOf(t, c.endpoint, "")
+			f.vault.access["rh-documents"] = map[string]string{variable: "from-the-tool"}
 
-		if status := f.deployAndWait(t, supportRh("r1")); status.State != c.state {
-			t.Errorf("collector %q: status = %+v, want %s", c.endpoint, status, c.state)
+			if status := f.deployAndWait(t, supportRh("r1")); status.State != c.state {
+				t.Errorf("%s with collector %q: status = %+v, want %s", variable, c.endpoint, status, c.state)
+			}
 		}
+	}
+}
+
+func TestAToolsAccessDoesNotChangeTheCaptureTheInstallationSets(t *testing.T) {
+	f := newFixture()
+	f.deployer.config.Telemetry = telemetryOf(t, "", "false")
+	f.vault.access["rh-documents"] = map[string]string{"OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT": "true"}
+
+	if status := f.deployAndWait(t, supportRh("r1")); status.State != Failed {
+		t.Errorf("status = %+v, want %s", status, Failed)
 	}
 }
 

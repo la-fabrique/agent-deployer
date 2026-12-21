@@ -103,6 +103,9 @@ when the deployer has them, `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_INSTRUMENTAT
 An agent already running gets a changed OpenTelemetry setting at its next start by the deployer: a new revision, or a
 changed access of its tools. The same revision alone does not restart it.
 
+Once `OTEL_EXPORTER_OTLP_ENDPOINT` is set, a deployment fails when the access of one of its tools
+(`company-tools/<tool>`) names an `OTEL_EXPORTER_OTLP_*` variable or `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`.
+
 ## Development realm
 
 | Client or user | Role | Use |

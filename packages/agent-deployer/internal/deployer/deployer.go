@@ -151,9 +151,8 @@ func provider(deployment Deployment) struct{ key, baseURL string } {
 func (d *Deployer) workloadOf(deployment Deployment, access ToolAccess) (Workload, error) {
 	llm := provider(deployment)
 	platform := []string{"AGENT_NAME", "VERSION_DIGEST", llm.baseURL, llm.key, tokenVariable}
-	platform = slices.AppendSeq(platform, maps.Keys(d.config.Telemetry.env))
-	for _, variable := range platform {
-		if _, taken := access.Env[variable]; taken {
+	for _, variable := range slices.Sorted(maps.Keys(access.Env)) {
+		if slices.Contains(platform, variable) || d.config.Telemetry.reserves(variable) {
 			return Workload{}, fmt.Errorf("%w: a company tool's access names the platform's variable %s", ErrInvalid, variable)
 		}
 	}
