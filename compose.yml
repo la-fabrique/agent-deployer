@@ -23,6 +23,10 @@ services:
       - LLM_KEY_REGISTRY_URL
       # The agents reach the LLM there, in the native variables of their provider.
       - LLM_BASE_URL
+      # Optional, given as they are to every agent: the company's OpenTelemetry Collector, and whether the traces hold
+      # the messages and the tools' content.
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT
       - AGENT_START_TIMEOUT_SECONDS
       - DOCKER_API_URL=http://agent-docker-proxy:2375
       - AGENTS_NETWORK=${COMPOSE_PROJECT_NAME}-runtime_agents

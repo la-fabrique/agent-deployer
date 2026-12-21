@@ -85,6 +85,8 @@ company tools' access).
 | `OPENBAO_URL`, `OPENBAO_TOKEN` | the vault and the deployer's token, required: writes `agent-tokens/<agent>` (kv v1), reads `company-tools/<tool>` (kv v2) |
 | `LLM_KEY_REGISTRY_URL` | management API of the LLM key registry, required |
 | `LLM_BASE_URL` | the LLM the agents call, given to them in the native variable of their provider, required |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | the company's OpenTelemetry Collector, for example `http://otel-collector:4318`, given to every agent; it must be reachable from the agents network. Without it, the agents get no address |
+| `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | given as it is to every agent: `true` puts the messages and the tools' content in the traces; without it, the agents get no value |
 | `DOCKER_API_URL` | the Docker proxy, required |
 | `AGENTS_NETWORK` | the network the agents join, required |
 | `AGENTS_PROJECT` | prefixes the containers' names and labels them, required |
@@ -95,7 +97,11 @@ company tools' access).
 What other systems read, and must not change without a decision: the contract, the vault paths
 `agent-tokens/<agent>` (field `token`) and `company-tools/<tool>`, the registry annotations
 `la-fabrique.github.io/published-by`, `groups` and `auth`, the containers' labels `ai-build.*`, and the variables given
-to an agent (`AGENT_NAME`, `VERSION_DIGEST`, `AGUI_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`).
+to an agent (`AGENT_NAME`, `VERSION_DIGEST`, `AGUI_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, and,
+when the deployer has them, `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`).
+
+An agent already running gets a changed OpenTelemetry setting at its next start by the deployer: a new revision, or a
+changed access of its tools. The same revision alone does not restart it.
 
 ## Development realm
 

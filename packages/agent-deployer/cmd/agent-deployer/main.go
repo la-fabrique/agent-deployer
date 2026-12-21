@@ -75,6 +75,11 @@ func run(ctx context.Context) error {
 		return err
 	}
 	runtimeConfig.StartTimeout = startTimeout
+	telemetry, err := deployer.NewTelemetry(
+		optional(deployer.OTLPEndpointVariable, ""), optional(deployer.CaptureMessageContentVariable, ""))
+	if err != nil {
+		return err
+	}
 
 	runtime, err := docker.New(dockerURL, runtimeConfig)
 	if err != nil {
@@ -97,6 +102,7 @@ func run(ctx context.Context) error {
 		// Plain containers: the secrets are in the agent's environment and its egress is open.
 		Guarantees: deployer.Guarantees{Runtime: "docker", Isolation: "container"},
 		LLMBaseURL: llmBaseURL,
+		Telemetry:  telemetry,
 		// The pull of the image on a first start, the start itself, then the declaration.
 		DeployTimeout: startTimeout + 5*time.Minute,
 	})

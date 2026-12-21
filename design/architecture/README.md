@@ -27,6 +27,8 @@ starts it, and declares it in Agent Registry, where Agent Chat finds it. Diagram
 - Each agent runs in a hardened container ([ADR 5](decisions/0005-each-agent-runs-in-a-hardened-container.md)).
 - Only a token with the `agent-publisher` role calls the deployer
   ([ADR 6](decisions/0006-only-a-token-with-the-agent-publisher-role-calls-the-deployer.md)).
+- The address of the company's OpenTelemetry Collector is a setting of the deployer, given to every agent
+  ([ADR 7](decisions/0007-the-address-of-the-opentelemetry-collector-is-a-setting-of-the-deployer.md)).
 
 Exploration of the other runtimes: [runtime abstraction](explorations/runtime-abstraction.md).
 
@@ -57,6 +59,9 @@ Exploration of the other runtimes: [runtime abstraction](explorations/runtime-ab
 - **R4.** With `shell`, an agent reaches anything on the agents network, beyond the tools of its definition
   ([ADR 5](decisions/0005-each-agent-runs-in-a-hardened-container.md)). The deployer tells it: `limitedEgress` is
   false.
+- **R5.** When the installation turns the capture of messages on
+  ([ADR 7](decisions/0007-the-address-of-the-opentelemetry-collector-is-a-setting-of-the-deployer.md)), the collector
+  holds what people write to the agents and the tools' content. It is off by default.
 
 ## Open points
 
