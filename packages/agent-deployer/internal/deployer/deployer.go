@@ -98,13 +98,13 @@ func (d *Deployer) runLocked(ctx context.Context, deployment Deployment) error {
 	if err != nil && serves {
 		// A vault out of reach does not hold back new groups; the failure still tells that the access may be stale.
 		err = fmt.Errorf("the agent keeps running with its previous tools' access: %w", err)
-		return errors.Join(err, d.catalog.Declare(ctx, d.listingOf(deployment)))
+		return errors.Join(err, d.catalog.Declare(ctx, listingOf(deployment, d.servedEndpoint(deployment.Name, served))))
 	}
 	if err != nil {
 		return err
 	}
 	if serves && served.Access == access.Digest {
-		if err := d.catalog.Declare(ctx, d.listingOf(deployment)); err != nil {
+		if err := d.catalog.Declare(ctx, listingOf(deployment, d.servedEndpoint(deployment.Name, served))); err != nil {
 			return fmt.Errorf("the agent keeps running as it was, its declaration is not renewed: %w", err)
 		}
 		return nil
@@ -132,7 +132,7 @@ func (d *Deployer) replace(ctx context.Context, deployment Deployment, access To
 	if err := d.runtime.Start(ctx, workload); err != nil {
 		return errors.Join(err, d.removeAll(deployment.Name))
 	}
-	if err := d.catalog.Declare(ctx, d.listingOf(deployment)); err != nil {
+	if err := d.catalog.Declare(ctx, listingOf(deployment, d.imageEndpoint(deployment.Name))); err != nil {
 		return errors.Join(err, d.removeAll(deployment.Name))
 	}
 	// The agent answers and is offered: a previous key left behind is revoked by the next start or removal.
@@ -180,13 +180,8 @@ func (d *Deployer) workloadOf(deployment Deployment, access ToolAccess) (Workloa
 	}, nil
 }
 
-func (d *Deployer) listingOf(deployment Deployment) Listing {
-	return Listing{
-		Name:     deployment.Name,
-		Groups:   deployment.Groups,
-		Tools:    deployment.Tools,
-		Endpoint: Endpoint{Host: d.runtime.Host(deployment.Name), Port: agentPort, Path: agentPath, Protocol: "AGUI"},
-	}
+func listingOf(deployment Deployment, endpoint Endpoint) Listing {
+	return Listing{Name: deployment.Name, Groups: deployment.Groups, Tools: deployment.Tools, Endpoint: endpoint}
 }
 
 // Status is nil for an agent this deployer neither runs nor starts.

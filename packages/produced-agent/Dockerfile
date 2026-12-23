@@ -9,8 +9,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=docker-agent /docker-agent /docker-agent
 USER docker-agent
 ENV TELEMETRY_ENABLED=false
-# Every route requires the token: an open port is enough.
-HEALTHCHECK --interval=1s --timeout=2s --retries=30 CMD ["bash", "-c", "exec 3<>/dev/tcp/localhost/8084"]
+# Docker Agent opens its port before it loads the definition: only an HTTP answer proves that it serves. Every route
+# requires the token, so the 401 it gives without one is enough.
+HEALTHCHECK --interval=1s --timeout=2s --retries=30 CMD ["bash", "-c", "exec 3<>/dev/tcp/localhost/8084 && printf 'GET / HTTP/1.0\\r\\n\\r\\n' >&3 && read -r <&3"]
 # serve ag-ui has no native environment variable for its token, hence the shell and --auth-token; the deployer draws
 # AGUI_TOKEN for each container. The container is the isolation, so native tools run without confirmation.
 # The endpoint alone exports nothing: Docker Agent sends its OpenTelemetry traces only with --otel.
