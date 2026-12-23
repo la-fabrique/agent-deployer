@@ -34,7 +34,7 @@ func newRuntime(t *testing.T) (*Runtime, *fakeEngine) {
 	fake := &fakeEngine{containers: map[string]*fakeContainer{}}
 	server := httptest.NewServer(http.HandlerFunc(fake.serve))
 	t.Cleanup(server.Close)
-	runtime, err := New(server.URL, Config{Network: "agents", Project: "stack", DefinitionsVolume: "stack_definitions", StartTimeout: time.Second})
+	runtime, err := New(server.URL, Config{Network: "agents", Project: "stack", FilesVolume: "stack_agent-files", FilesDir: t.TempDir(), StartTimeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,18 +84,16 @@ func (f *fakeEngine) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func supportRh() deployer.Workload {
-	return deployer.Workload{Name: "support-rh", Revision: "r1", Image: "produced-agent:dev", Workspace: "support-rh", Port: 8084, Path: "/ag-ui"}
+	return deployer.Workload{Name: "support-rh", Revision: "r1", Image: "produced-agent:dev", Port: 8084, Path: "/ag-ui"}
 }
 
 func TestTheAgentMountsOnlyItsOwnWorkspaceReadOnly(t *testing.T) {
 	runtime, fake := newRuntime(t)
 
-	if err := runtime.Start(context.Background(), supportRh()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
+	started := prepareAndStart(t, runtime, "agents: {}\n")
 
 	mount := fake.created["HostConfig"].(map[string]any)["Mounts"].([]any)[0].(map[string]any)
-	if mount["Source"] != "stack_definitions" || mount["ReadOnly"] != true || mount["VolumeOptions"].(map[string]any)["Subpath"] != "support-rh" {
+	if mount["Source"] != "stack_agent-files" || mount["ReadOnly"] != true || mount["VolumeOptions"].(map[string]any)["Subpath"] != started.Workspace {
 		t.Errorf("mount = %v", mount)
 	}
 	instance, found, err := runtime.Instance(context.Background(), "support-rh")
@@ -132,9 +130,7 @@ func TestAContainerWithoutHealthcheckThatExitsAtOnceDidNotStart(t *testing.T) {
 func TestDockerBringsACrashedAgentBack(t *testing.T) {
 	runtime, fake := newRuntime(t)
 
-	if err := runtime.Start(context.Background(), supportRh()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
+	prepareAndStart(t, runtime, "agents: {}\n")
 
 	policy := fake.created["HostConfig"].(map[string]any)["RestartPolicy"].(map[string]any)
 	if policy["Name"] != "unless-stopped" {

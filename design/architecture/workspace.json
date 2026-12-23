@@ -73,8 +73,8 @@
           },
           {
             "id": "definitionsVolume",
-            "name": "Definitions volume",
-            "description": "Published versions of the agents' workspaces, frozen by the factory",
+            "name": "Agent files volume",
+            "description": "Files of the published versions the agents run, created by the deployer",
             "technology": "Docker volume",
             "tags": [
               "Store"
@@ -179,9 +179,16 @@
         "technology": "HTTP/JSON, deployer contract"
       },
       {
-        "from": "agentFactory",
+        "from": "dockerDeployer",
+        "to": "agentFactory",
+        "description": "Reads the published versions in the database of",
+        "technology": "PostgreSQL, read-only view"
+      },
+      {
+        "from": "dockerDeployer",
         "to": "definitionsVolume",
-        "description": "Freezes each published version in"
+        "description": "Creates and removes the agents' files in",
+        "technology": "read-write mount"
       },
       {
         "from": "dockerDeployer",
@@ -305,11 +312,6 @@
         },
         {
           "from": "agentFactory",
-          "to": "definitionsVolume",
-          "description": "Freezes the published version"
-        },
-        {
-          "from": "agentFactory",
           "to": "dockerDeployer",
           "description": "PUT /agents/support-rh"
         },
@@ -322,6 +324,16 @@
           "from": "dockerDeployer",
           "to": "vault",
           "description": "Reads the access of the agent's tools"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "agentFactory",
+          "description": "Reads the files of the published version"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "definitionsVolume",
+          "description": "Creates the agent's files"
         },
         {
           "from": "dockerDeployer",

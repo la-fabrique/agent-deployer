@@ -98,12 +98,15 @@ func TestANewRevisionReplacesTheAgentAndRevokesItsPreviousKey(t *testing.T) {
 	if keys := llmKeysOf(t, name); len(keys) != 1 || keys[0].Value.KeyHash != agent.LLMKeyHash {
 		t.Fatalf("the previous LLM key is not revoked: %+v", keys)
 	}
+	if left := workspacesOf(t, name); len(left) != 1 {
+		t.Fatalf("the files of the previous version are not removed: %v", left)
+	}
 }
 
 func TestAnAgentThatDoesNotStartLeavesNothingBehind(t *testing.T) {
 	name := uniqueName(t)
 	// A version without the agent's definition: the agent stops at once.
-	status := deploy(t, name, deployment(t, "1", publishedVersion(t, name, "")))
+	status := deploy(t, name, deployment(t, "1", publishedFiles(t, name, map[string]string{"AGENTS.md": "Answer in French.\n"})))
 
 	if status.State != "failed" || status.Reason == "" {
 		t.Fatalf("the agent is %s, reason %q", status.State, status.Reason)
@@ -168,7 +171,7 @@ func TestTheAgentIsGivenTheCollectorOfTheInstallation(t *testing.T) {
 	}
 }
 
-// assertNothingLeft checks that no container, token, LLM key or registry declaration of the agent remains.
+// assertNothingLeft checks that no container, token, LLM key, registry declaration or file of the agent remains.
 func assertNothingLeft(t *testing.T, name string) {
 	t.Helper()
 	if token := agentToken(t, name); token != "" {
@@ -179,6 +182,9 @@ func assertNothingLeft(t *testing.T, name string) {
 	}
 	if _, found := registryAgentOf(t, name); found {
 		t.Error("the registry still offers the agent")
+	}
+	if left := workspacesOf(t, name); len(left) != 0 {
+		t.Errorf("the agent's files stay on the volume: %v", left)
 	}
 	var list struct {
 		Agents []agentStatus `json:"agents"`

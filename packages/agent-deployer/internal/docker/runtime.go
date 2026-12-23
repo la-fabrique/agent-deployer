@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -32,14 +33,17 @@ type Config struct {
 	Network string
 	// Prefixes the container names and labels them, so that two stacks on one Docker host stay apart.
 	Project string
-	// Holds every agent's workspace and published versions: an agent mounts only the version it serves.
-	DefinitionsVolume string
-	StartTimeout      time.Duration
+	// The deployer's own volume, where it creates the agents' files: an agent mounts only the folder it started from.
+	FilesVolume string
+	// Where that volume is mounted in the deployer.
+	FilesDir     string
+	StartTimeout time.Duration
 }
 
 type Runtime struct {
-	engine *engine
-	config Config
+	engine     *engine
+	workspaces workspaces
+	config     Config
 }
 
 func New(apiURL string, config Config) (*Runtime, error) {
@@ -47,7 +51,11 @@ func New(apiURL string, config Config) (*Runtime, error) {
 	if err != nil || base.Host == "" {
 		return nil, fmt.Errorf("docker engine address %q: %v", apiURL, err)
 	}
-	return &Runtime{engine: &engine{baseURL: base, client: http.DefaultClient}, config: config}, nil
+	return &Runtime{
+		engine:     &engine{baseURL: base, client: http.DefaultClient},
+		workspaces: workspaces{dir: config.FilesDir},
+		config:     config,
+	}, nil
 }
 
 // Host is the name under which the agent answers on the agents network.
@@ -60,10 +68,15 @@ func (r *Runtime) containerName(agent string) string {
 	return r.config.Project + "-" + r.Host(agent)
 }
 
-// Prepare pulls the image when the Docker host does not have it.
-func (r *Runtime) Prepare(ctx context.Context, image string) error {
-	return r.engine.ensureImage(ctx, image)
+// Prepare pulls the image when the Docker host does not have it, then creates the agent's files.
+func (r *Runtime) Prepare(ctx context.Context, w deployer.Workload, files []deployer.File) (string, error) {
+	if err := r.engine.ensureImage(ctx, w.Image); err != nil {
+		return "", err
+	}
+	return r.workspaces.create(w.Name, files)
 }
+
+func (r *Runtime) Discard(workspace string) error { return r.workspaces.discard(workspace) }
 
 // Start replaces any container of the agent and returns once the new one answers; one that does not is removed.
 func (r *Runtime) Start(ctx context.Context, w deployer.Workload) error {
@@ -84,11 +97,19 @@ func (r *Runtime) Start(ctx context.Context, w deployer.Workload) error {
 		defer cancel()
 		return errors.Join(err, r.engine.removeContainer(removal, name))
 	}
+	// The agent answers: files left behind are removed by its next start or its removal.
+	if err := r.workspaces.removeAllExcept(w.Name, w.Workspace); err != nil {
+		slog.Warn("the files of a previous version of the agent are not removed", "agent", w.Name, "error", err)
+	}
 	return nil
 }
 
+// Remove keeps the files of a container that could not be removed: it may still run from them.
 func (r *Runtime) Remove(ctx context.Context, agent string) error {
-	return r.engine.removeContainer(ctx, r.containerName(agent))
+	if err := r.engine.removeContainer(ctx, r.containerName(agent)); err != nil {
+		return err
+	}
+	return r.workspaces.removeAll(agent)
 }
 
 // Instance is found only while the agent's container runs.
@@ -139,7 +160,7 @@ func (r *Runtime) specOf(w deployer.Workload) map[string]any {
 			// The image's user owns its writable folders.
 			"Tmpfs": map[string]string{"/tmp": "", "/data": "uid=1000,gid=1000", "/work": "uid=1000,gid=1000"},
 			"Mounts": []map[string]any{{
-				"Type": "volume", "Source": r.config.DefinitionsVolume, "Target": "/definitions", "ReadOnly": true,
+				"Type": "volume", "Source": r.config.FilesVolume, "Target": "/definitions", "ReadOnly": true,
 				"VolumeOptions": map[string]any{"Subpath": w.Workspace},
 			}},
 			"NetworkMode": r.config.Network,

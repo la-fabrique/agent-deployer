@@ -1,5 +1,5 @@
-# Development override of compose.yml: stands in for the company's systems (Keycloak, agent registry, vault and its
-# PostgreSQL, LLM key registry), wires the deployer to them and publishes their ports on localhost. All in memory:
+# Development override of compose.yml: stands in for the company's systems (Keycloak, agent registry, vault, LLM key
+# registry, and the PostgreSQL that holds their databases and the factory's), wires the deployer to them and publishes their ports on localhost. All in memory:
 # every start begins empty.
 #   docker compose -f compose.yml -f compose.dev.yml …   (npm run stack:up)
 services:
@@ -19,7 +19,7 @@ services:
       LLM_KEY_REGISTRY_URL: http://dev-registry-llm-key:15000
       # No LLM in this stack: the test agent calls none. A real agent needs the company's LLM here.
       LLM_BASE_URL: ${LLM_BASE_URL:-http://llm.dev.internal}
-      DEFINITIONS_VOLUME: ${COMPOSE_PROJECT_NAME}_definitions
+      FACTORY_DATABASE_URL: postgres://agent_deployer:agent_deployer@postgres:5432/factory?sslmode=disable
     ports:
       - "127.0.0.1:${AGENT_DEPLOYER_PORT:-12123}:8080"
     depends_on:
@@ -149,10 +149,6 @@ services:
       timeout: 5s
       retries: 3
 
-# The published versions of the agents' workspaces, as the factory writes them; the integration tests write them here.
-volumes:
-  definitions:
-
 configs:
   postgres-databases:
     content: |
@@ -160,4 +156,21 @@ configs:
       CREATE DATABASE agentregistry OWNER agentregistry;
       CREATE ROLE openbao LOGIN PASSWORD 'openbao';
       CREATE DATABASE openbao OWNER openbao;
-      REVOKE CONNECT ON DATABASE agentregistry, openbao FROM PUBLIC;
+      CREATE ROLE factory LOGIN PASSWORD 'factory';
+      CREATE DATABASE factory OWNER factory;
+      CREATE ROLE agent_deployer LOGIN PASSWORD 'agent_deployer';
+      REVOKE CONNECT ON DATABASE agentregistry, openbao, factory FROM PUBLIC;
+      GRANT CONNECT ON DATABASE factory TO agent_deployer;
+      -- Stands in for the view the factory opens to the deployer; the integration tests publish the versions here.
+      \connect factory
+      SET ROLE factory;
+      CREATE SCHEMA agent_files_v1;
+      CREATE TABLE agent_files_v1.published_version_files (
+          agent   text  NOT NULL,
+          digest  text  NOT NULL,
+          path    text  NOT NULL,
+          content bytea NOT NULL,
+          PRIMARY KEY (agent, digest, path)
+      );
+      GRANT USAGE ON SCHEMA agent_files_v1 TO agent_deployer;
+      GRANT SELECT ON agent_files_v1.published_version_files TO agent_deployer;

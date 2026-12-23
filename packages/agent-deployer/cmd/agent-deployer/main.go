@@ -16,10 +16,14 @@ import (
 	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/contract"
 	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/deployer"
 	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/docker"
+	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/factory"
 	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/keycloak"
 	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/registry"
 	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/secrets"
 )
+
+// The image creates this folder with the deployer's user as owner, which the volume mounted there takes.
+const agentFilesDir = "/agent-files"
 
 // Set when the binary is built: each release of the deployer runs the produced-agent image released with it.
 var releasedAgentImage string
@@ -65,10 +69,12 @@ func run(ctx context.Context) error {
 	registryURL, vaultURL := env.required("AGENT_REGISTRY_URL"), env.required("OPENBAO_URL")
 	vaultToken, keysURL := env.required("OPENBAO_TOKEN"), env.required("LLM_KEY_REGISTRY_URL")
 	llmBaseURL, dockerURL := env.required("LLM_BASE_URL"), env.required("DOCKER_API_URL")
+	factoryDatabaseURL := env.required("FACTORY_DATABASE_URL")
 	runtimeConfig := docker.Config{
-		Network:           env.required("AGENTS_NETWORK"),
-		Project:           env.required("AGENTS_PROJECT"),
-		DefinitionsVolume: env.required("DEFINITIONS_VOLUME"),
+		Network:     env.required("AGENTS_NETWORK"),
+		Project:     env.required("AGENTS_PROJECT"),
+		FilesVolume: env.required("AGENT_FILES_VOLUME"),
+		FilesDir:    agentFilesDir,
 	}
 	agentImage := optional("PUBLISHED_AGENT_IMAGE", releasedAgentImage)
 	if agentImage == "" {
@@ -105,7 +111,12 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	core := deployer.New(runtime, catalog, deployer.NewSecrets(vault, llmKeys), deployer.Config{
+	versions, err := factory.NewVersions(factoryDatabaseURL)
+	if err != nil {
+		return err
+	}
+	systems := deployer.Systems{Runtime: runtime, Catalog: catalog, Versions: versions}
+	core := deployer.New(systems, deployer.NewSecrets(vault, llmKeys), deployer.Config{
 		// Plain containers: the secrets are in the agent's environment and its egress is open.
 		Guarantees: deployer.Guarantees{Runtime: "docker", Isolation: "container"},
 		AgentImage: agentImage,

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +17,8 @@ type fakeRuntime struct {
 	started     []Workload
 	failPrepare error
 	failStart   error
+	// prepared: the files of each workspace created and not yet removed.
+	prepared map[string][]File
 	// preparing: when set, Prepare signals its entry there, then waits until its request is stopped.
 	preparing chan struct{}
 	// startHangs: Start waits until its request is stopped, as a container that never answers.
@@ -26,7 +27,7 @@ type fakeRuntime struct {
 
 func (f *fakeRuntime) Host(agent string) string { return "agent-" + agent }
 
-func (f *fakeRuntime) Prepare(ctx context.Context, _ string) error {
+func (f *fakeRuntime) Prepare(ctx context.Context, w Workload, files []File) (string, error) {
 	f.mu.Lock()
 	preparing, failure := f.preparing, f.failPrepare
 	f.preparing = nil
@@ -34,9 +35,23 @@ func (f *fakeRuntime) Prepare(ctx context.Context, _ string) error {
 	if preparing != nil {
 		close(preparing)
 		<-ctx.Done()
-		return ctx.Err()
+		return "", ctx.Err()
 	}
-	return failure
+	if failure != nil {
+		return "", failure
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	workspace := w.Name + "/" + w.Revision
+	f.prepared[workspace] = files
+	return workspace, nil
+}
+
+func (f *fakeRuntime) Discard(workspace string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.prepared, workspace)
+	return nil
 }
 
 func (f *fakeRuntime) Start(ctx context.Context, w Workload) error {
@@ -146,15 +161,19 @@ func (f *fakeVault) DeleteAgentToken(ctx context.Context, agent string) error {
 }
 
 type fakeKeys struct {
-	mu         sync.Mutex
-	next       int
-	keys       map[string]string // id -> agent
-	failRevoke error
+	mu          sync.Mutex
+	next        int
+	keys        map[string]string // id -> agent
+	failRevoke  error
+	failDeclare error
 }
 
 func (f *fakeKeys) Declare(_ context.Context, agent, _ string, _ []string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failDeclare != nil {
+		return "", f.failDeclare
+	}
 	f.next++
 	id := string(rune('a' + f.next))
 	f.keys[id] = agent
@@ -192,16 +211,18 @@ type fixture struct {
 	catalog  *fakeCatalog
 	vault    *fakeVault
 	keys     *fakeKeys
+	versions *fakeVersions
 }
 
 func newFixture() fixture {
 	f := fixture{
-		runtime: &fakeRuntime{running: map[string]Instance{}},
-		catalog: &fakeCatalog{owners: map[string]Owner{}},
-		vault:   &fakeVault{tokens: map[string]string{}, access: map[string]map[string]string{}},
-		keys:    &fakeKeys{keys: map[string]string{}},
+		runtime:  &fakeRuntime{running: map[string]Instance{}, prepared: map[string][]File{}},
+		catalog:  &fakeCatalog{owners: map[string]Owner{}},
+		vault:    &fakeVault{tokens: map[string]string{}, access: map[string]map[string]string{}},
+		keys:     &fakeKeys{keys: map[string]string{}},
+		versions: &fakeVersions{},
 	}
-	f.deployer = New(f.runtime, f.catalog, NewSecrets(f.vault, f.keys), Config{AgentImage: "produced-agent:dev", LLMBaseURL: "http://llm:8080", DeployTimeout: time.Minute})
+	f.deployer = New(Systems{Runtime: f.runtime, Catalog: f.catalog, Versions: f.versions}, NewSecrets(f.vault, f.keys), Config{AgentImage: "produced-agent:dev", LLMBaseURL: "http://llm:8080", DeployTimeout: time.Minute})
 	return f
 }
 
@@ -326,17 +347,7 @@ func TestRefusesAWorkspaceReferenceOutsideItsFolder(t *testing.T) {
 	}
 }
 
-func TestTheAgentRunsTheVersionOfItsWorkspaceFrozenAtPublication(t *testing.T) {
-	f := newFixture()
-	f.deployAndWait(t, supportRh("r1"))
-
-	want := ".versions/support-rh/" + strings.Repeat("a", 64)
-	if len(f.runtime.started) != 1 || f.runtime.started[0].Workspace != want {
-		t.Errorf("started = %+v, want the workspace %s", f.runtime.started, want)
-	}
-}
-
-func TestRefusesADigestThatLeavesTheVersionFolder(t *testing.T) {
+func TestRefusesADigestThatIsNotOne(t *testing.T) {
 	f := newFixture()
 	deployment := supportRh("r1")
 	deployment.Package.Digest = "../../conges-paie"

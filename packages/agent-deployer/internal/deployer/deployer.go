@@ -30,13 +30,24 @@ const cleanupTimeout = 2 * time.Minute
 type Deployer struct {
 	runtime  Runtime
 	catalog  Catalog
+	versions Versions
 	secrets  *Secrets
 	config   Config
 	attempts *attempts
 }
 
-func New(runtime Runtime, catalog Catalog, secrets *Secrets, config Config) *Deployer {
-	return &Deployer{runtime: runtime, catalog: catalog, secrets: secrets, config: config, attempts: newAttempts()}
+// Systems are what the deployer works with, beside the secrets it draws.
+type Systems struct {
+	Runtime  Runtime
+	Catalog  Catalog
+	Versions Versions
+}
+
+func New(systems Systems, secrets *Secrets, config Config) *Deployer {
+	return &Deployer{
+		runtime: systems.Runtime, catalog: systems.Catalog, versions: systems.Versions,
+		secrets: secrets, config: config, attempts: newAttempts(),
+	}
 }
 
 func (d *Deployer) Guarantees() Guarantees { return d.config.Guarantees }
@@ -112,20 +123,25 @@ func (d *Deployer) runLocked(ctx context.Context, deployment Deployment) error {
 	return d.replace(ctx, deployment, access)
 }
 
-// replace touches the agent that runs only once its replacement can start: a missing image or a refused LLM key
-// leaves it as it was. From the grant on, the vault holds the new token, which the previous container does not
+// replace touches the agent that runs only once its replacement can start: a missing version or image, or a
+// refused LLM key, leaves it as it was. From the grant on, the vault holds the new token, which the previous container does not
 // accept: a failure then removes the agent entirely, and a retry starts from nothing.
 func (d *Deployer) replace(ctx context.Context, deployment Deployment, access ToolAccess) error {
-	if err := d.runtime.Prepare(ctx, d.config.AgentImage); err != nil {
+	workload, err := d.workloadOf(deployment, access)
+	if err != nil {
 		return err
 	}
-	workload, err := d.workloadOf(deployment, access)
+	files, err := d.versions.Files(ctx, deployment.Package)
+	if err != nil {
+		return err
+	}
+	workload.Workspace, err = d.runtime.Prepare(ctx, workload, files)
 	if err != nil {
 		return err
 	}
 	granted, err := d.secrets.Grant(ctx, deployment.Name, deployment.LLM.Models)
 	if err != nil {
-		return err
+		return errors.Join(err, d.runtime.Discard(workload.Workspace))
 	}
 	workload.Env[provider(deployment).key] = granted.LLMKey
 	workload.Env[tokenVariable] = granted.Token
@@ -153,7 +169,7 @@ func provider(deployment Deployment) struct{ key, baseURL string } {
 	return providerVariables[deployment.LLM.Provider]
 }
 
-// workloadOf is checked before any secret is drawn; the agent's token and LLM key are added once drawn.
+// workloadOf is checked before any secret is drawn; its workspace, token and LLM key are added later.
 func (d *Deployer) workloadOf(deployment Deployment, access ToolAccess) (Workload, error) {
 	llm := provider(deployment)
 	platform := []string{"AGENT_NAME", "VERSION_DIGEST", llm.baseURL, llm.key, tokenVariable}
@@ -169,14 +185,13 @@ func (d *Deployer) workloadOf(deployment Deployment, access ToolAccess) (Workloa
 	env["VERSION_DIGEST"] = deployment.Package.Digest
 	env[llm.baseURL] = d.config.LLMBaseURL
 	return Workload{
-		Name:      deployment.Name,
-		Revision:  deployment.Revision,
-		Image:     d.config.AgentImage,
-		Workspace: versionFolderOf(deployment.Package),
-		Port:      agentPort,
-		Path:      agentPath,
-		Env:       env,
-		Access:    access.Digest,
+		Name:     deployment.Name,
+		Revision: deployment.Revision,
+		Image:    d.config.AgentImage,
+		Port:     agentPort,
+		Path:     agentPath,
+		Env:      env,
+		Access:   access.Digest,
 	}, nil
 }
 

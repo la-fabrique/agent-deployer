@@ -18,6 +18,9 @@ starts it, and declares it in Agent Registry, where Agent Chat finds it. Diagram
 - One deployer per runtime, behind one contract; the first runs Docker containers through a proxy that opens only
   containers and images; an agent reads only its published version
   ([ADR 1](decisions/0001-published-agents-run-through-an-agent-deployer-one-per-runtime-behind-a-contract.md)).
+- The Docker deployer reads each published version in the factory's database, checks it, and creates the agent's files on
+  a volume of its own
+  ([ADR 10](decisions/0010-the-deployer-reads-the-published-versions-in-the-factorys-database.md)).
 - Go, one codebase: a runtime-neutral core and one adapter per runtime
   ([ADR 2](decisions/0002-agent-deployers-are-written-in-go-in-one-shared-codebase.md)).
 - Each start draws the agent's own token, written to the vault for the chat, and its own LLM key, declared by its hash
@@ -38,8 +41,8 @@ Exploration of the other runtimes: [runtime abstraction](explorations/runtime-ab
 
 - **H1.** A few dozen published agents after one year: a single Docker host and one volume are enough.
 - **H2.** The agent's whole workspace (definition, `AGENTS.md`, skills) travels as one OCI artifact, which every
-  deployer pulls; until then the Docker deployer reads the published version from the definitions volume, which it
-  shares with the factory.
+  deployer pulls; until then the Docker deployer reads the published version in the factory's database
+  ([ADR 10](decisions/0010-the-deployer-reads-the-published-versions-in-the-factorys-database.md)).
 
 ## Out of scope
 
@@ -87,7 +90,8 @@ Exploration of the other runtimes: [runtime abstraction](explorations/runtime-ab
   `la-fabrique.github.io/published-by: factory`.
 - **Revision**: the caller's name for what it asks to run; it changes with the published version or the names of the
   agent's settings, never with a value.
-- **Published version**: the frozen copy of an agent's workspace, `.versions/<reference>/<digest>/`.
+- **Published version**: the files of an agent's workspace as they were published, named by the agent and their digest;
+  the factory's database keeps them and they never change.
 - **Produced-agent image**: the image every published agent runs from, Docker Agent at a pinned commit; it holds nothing
   of the agent.
 - **Company tool**: a tool the IT prepared for the company's agents, whose access is kept in the vault.
