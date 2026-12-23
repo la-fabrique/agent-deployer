@@ -146,9 +146,7 @@ func deployment(t *testing.T, revision string, v version, tools ...string) map[s
 	t.Helper()
 	return map[string]any{
 		"revision": revision,
-		"engine":   map[string]any{"image": env(t, "AGENT_IMAGE")},
 		"package":  map[string]any{"reference": v.reference, "digest": v.digest},
-		"entry":    map[string]any{"protocol": "ag-ui", "port": 8084, "path": "/ag-ui"},
 		"auth":     map[string]any{"mode": "static"},
 		"groups":   []string{"human-resources"},
 		"llm":      map[string]any{"provider": "anthropic", "models": []string{"claude-sonnet-4-0"}},

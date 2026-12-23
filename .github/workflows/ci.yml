@@ -82,11 +82,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24.11
+      - uses: ./.github/actions/docker-agent
       - run: npm run ci:stack
       - if: ${{ failure() }}
-        run: docker compose -f compose.yml -f compose.dev.yml logs --no-color agent-deployer agent-registry keycloak openbao
+        run: >-
+          docker compose -f compose.yml -f compose.dev.yml -f compose.test.yml --profile test logs --no-color
+          agent-deployer agent-registry keycloak openbao produced-agent dev-llm
 
-  # The image is published for a push to main only when the code or its build changed.
+  # The images are published for a push to main only when the code or the build of one of them changed.
   changes:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -103,7 +106,8 @@ jobs:
           git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           # A first push or a rewritten history leaves no previous commit to compare with: publish.
           if [ -n "${BEFORE//0/}" ] && git fetch -q --depth=1 "https://github.com/${{ github.repository }}" "$BEFORE" "$AFTER" \
-            && git diff --quiet "$BEFORE" "$AFTER" -- packages/agent-deployer; then
+            && git diff --quiet "$BEFORE" "$AFTER" -- packages/agent-deployer packages/produced-agent \
+              scripts/docker-agent-build.sh; then
             echo image=false >> "$GITHUB_OUTPUT"
           else
             echo image=true >> "$GITHUB_OUTPUT"

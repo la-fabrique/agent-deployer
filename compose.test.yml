@@ -4,6 +4,8 @@
 services:
   agent-deployer:
     environment:
+      # Built by scripts/integration.sh (the build profile of dev-agent), never pushed to a registry.
+      PUBLISHED_AGENT_IMAGE: agent-deployer-dev-agent:dev
       # Nothing answers there: the tests read the address the agent was given.
       OTEL_EXPORTER_OTLP_ENDPOINT: &otlp-endpoint http://otel-collector.dev.internal:4318
 
@@ -19,8 +21,8 @@ services:
       LLM_KEY_REGISTRY_URL: http://dev-registry-llm-key:15000
       VAULT_URL: http://openbao:8200
       VAULT_TOKEN: dev-integration-tests-vault-token
-      # Built by scripts/integration.sh (the build profile of dev-agent), never pushed to a registry.
-      AGENT_IMAGE: agent-deployer-dev-agent:dev
+      PRODUCED_AGENT_URL: http://produced-agent:8084/ag-ui
+      PRODUCED_AGENT_TOKEN: &produced-agent-token dev-produced-agent-token
       AGENTS_OTLP_ENDPOINT: *otlp-endpoint
       # The tests write here the published versions the factory would write.
       DEFINITIONS_DIR: /definitions
@@ -35,6 +37,45 @@ services:
     depends_on:
       agent-deployer:
         condition: service_healthy
+      produced-agent:
+        condition: service_healthy
+
+  # The image every published agent runs from, started with the files, the variables and the hardening the deployer
+  # gives an agent.
+  produced-agent:
+    build: packages/produced-agent
+    image: ghcr.io/la-fabrique/agent-deployer/produced-agent:dev
+    profiles: [test]
+    environment:
+      AGENT_NAME: support-rh
+      AGUI_TOKEN: *produced-agent-token
+      ANTHROPIC_API_KEY: dev-produced-agent-llm-key
+      ANTHROPIC_BASE_URL: http://dev-llm:8080
+    volumes:
+      - ./packages/produced-agent/test/definitions:/definitions:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data:uid=1000,gid=1000
+      - /work:uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      dev-llm:
+        condition: service_healthy
+
+  # Stands in for the company's LLM: repeats the message it is sent.
+  dev-llm:
+    build: packages/dev-llm
+    image: agent-deployer-dev-llm:dev
+    profiles: [test]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "/dev-llm", "healthcheck", "localhost:8080"]
+      interval: 2s
+      retries: 15
 
   # The image of the agents the tests publish: built only, the deployer starts it.
   dev-agent:

@@ -4,7 +4,10 @@ COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY cmd cmd
 COPY internal internal
-RUN CGO_ENABLED=0 go build -trimpath -o /agent-deployer ./cmd/agent-deployer
+# The image the deployer runs the agents from: a release passes the one it publishes with it, a development build runs
+# the one of npm run produced-agent:build.
+ARG RELEASED_AGENT_IMAGE=ghcr.io/la-fabrique/agent-deployer/produced-agent:dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-X main.releasedAgentImage=$RELEASED_AGENT_IMAGE" -o /agent-deployer ./cmd/agent-deployer
 
 # Chainguard publishes only "latest" for free: pinned by digest instead.
 FROM cgr.dev/chainguard/static@sha256:599c3cd7597b84aa149c4282beecc8c6d4e1cb5c95dc8d982e70cd0a2a9147a2

@@ -201,15 +201,14 @@ func newFixture() fixture {
 		vault:   &fakeVault{tokens: map[string]string{}, access: map[string]map[string]string{}},
 		keys:    &fakeKeys{keys: map[string]string{}},
 	}
-	f.deployer = New(f.runtime, f.catalog, NewSecrets(f.vault, f.keys), Config{LLMBaseURL: "http://llm:8080", DeployTimeout: time.Minute})
+	f.deployer = New(f.runtime, f.catalog, NewSecrets(f.vault, f.keys), Config{AgentImage: "produced-agent:dev", LLMBaseURL: "http://llm:8080", DeployTimeout: time.Minute})
 	return f
 }
 
 func supportRh(revision string) Deployment {
 	return Deployment{
-		Name: "support-rh", Revision: revision, Image: "produced-agent:dev",
+		Name: "support-rh", Revision: revision,
 		Package: Package{Reference: "support-rh", Digest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
-		Entry:   Entry{Protocol: "ag-ui", Port: 8084, Path: "/ag-ui"},
 		Groups:  []string{"human-resources"},
 		LLM:     LLM{Provider: "anthropic", Models: []string{"claude-haiku-5-5"}},
 		Tools:   []string{"rh-documents"},

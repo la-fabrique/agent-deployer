@@ -37,6 +37,22 @@ func TestTheDeployerRunsTheAgentAndOffersItInTheRegistry(t *testing.T) {
 	}
 }
 
+func TestTheImageAndTheEntryAnEarlierCallerSendsAreIgnored(t *testing.T) {
+	name := uniqueName(t)
+	request := deployment(t, "1", publishedVersion(t, name, definition))
+	request["engine"] = map[string]any{"image": "produced-agent.dev.internal/no-such-image:1"}
+	request["entry"] = map[string]any{"protocol": "ag-ui", "port": 9999, "path": "/elsewhere"}
+
+	status := deploy(t, name, request)
+
+	if status.State != "ready" {
+		t.Fatalf("the agent is %s: %s", status.State, status.Reason)
+	}
+	if agent, code := callAgent(t, status, agentToken(t, name)); code != http.StatusOK || agent.Agent != name {
+		t.Fatalf("the agent does not answer: HTTP %d, %+v", code, agent)
+	}
+}
+
 func TestTheAgentCallsTheLLMWithAKeyOfItsOwnLimitedToItsModels(t *testing.T) {
 	name := uniqueName(t)
 	status := deploy(t, name, deployment(t, "1", publishedVersion(t, name, definition)))

@@ -2,12 +2,14 @@
 paths:
   - "packages/dev-agent/**"
   - "packages/dev-registry-llm-key/**"
+  - "packages/dev-llm/**"
 ---
 
 # Archétype test-double : système extérieur simulé
 
-Un double simule pour les tests et le développement ce que le deployer ne possède pas : l'image d'un agent publié
-(`dev-agent`), le registre de clés LLM (`dev-registry-llm-key`, contrat dans `design/architecture/contracts/`).
+Un double simule pour les tests et le développement ce qui entoure le deployer : un agent publié (`dev-agent`), le
+registre de clés LLM (`dev-registry-llm-key`, contrat dans `design/architecture/contracts/`), le LLM (`dev-llm`, API
+Anthropic Messages).
 
 ## Règles
 

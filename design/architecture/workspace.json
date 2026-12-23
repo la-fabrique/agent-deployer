@@ -67,7 +67,7 @@
             "properties": [
               {
                 "name": "code",
-                "value": "packages/dev-agent"
+                "value": "packages/produced-agent"
               }
             ]
           },
@@ -140,7 +140,13 @@
         "id": "llm",
         "name": "LLM",
         "description": "The company's LLM, Anthropic- or OpenAI-compatible",
-        "external": true
+        "external": true,
+        "properties": [
+          {
+            "name": "code",
+            "value": "packages/dev-llm"
+          }
+        ]
       },
       {
         "id": "imageRegistry",

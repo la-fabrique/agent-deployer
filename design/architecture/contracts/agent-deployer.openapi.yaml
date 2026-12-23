@@ -170,25 +170,18 @@ components:
         digest: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
     AgentDeployment:
       type: object
-      required: [revision, engine, package, entry, auth, llm]
+      required: [revision, package, auth, llm]
       properties:
         revision:
           type: string
           description: Changes with the package or the names of settings, never with a setting's value
         engine:
-          type: object
-          description: The produced-agent image, Docker Agent at a pinned commit
-          required: [image]
-          properties:
-            image: { type: string, description: OCI reference with its digest }
+          deprecated: true
+          description: Ignored, whatever it holds; the deployer knows the produced-agent image it runs
         package: { $ref: "#/components/schemas/Package" }
         entry:
-          type: object
-          required: [protocol, port, path]
-          properties:
-            protocol: { type: string, enum: [ag-ui] }
-            port: { type: integer }
-            path: { type: string }
+          deprecated: true
+          description: Ignored, whatever it holds; the deployer knows the port and path its image serves
         auth:
           description: How the chat authenticates to the agent
           oneOf:
@@ -270,11 +263,9 @@ components:
       summary: Paul's HR support agent
       value:
         revision: "7"
-        engine: { image: "registry.example/produced-agent@sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae" }
         package:
           reference: registry.example/agents/support-rh
           digest: "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-        entry: { protocol: ag-ui, port: 8084, path: /ag-ui }
         auth: { mode: static }
         groups: [human-resources]
         llm: { provider: anthropic, models: [claude-sonnet-4-0] }

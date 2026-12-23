@@ -28,6 +28,8 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT
       - OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT
       - AGENT_START_TIMEOUT_SECONDS
+      # Optional: every agent runs from this image instead of the produced-agent image released with the deployer.
+      - PUBLISHED_AGENT_IMAGE
       - DOCKER_API_URL=http://agent-docker-proxy:2375
       - AGENTS_NETWORK=${COMPOSE_PROJECT_NAME}-runtime_agents
       # Labels the agents' containers: scripts/remove-published-agents.sh removes them by this label.

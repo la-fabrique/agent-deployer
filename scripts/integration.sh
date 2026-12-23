@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 compose=(docker compose -f compose.yml -f compose.dev.yml -f compose.test.yml)
 # The runtime creates the networks the deployer and the tests join.
 scripts/agent-runtime.sh up
-"${compose[@]}" --profile build build --quiet dev-agent
+scripts/docker-agent-build.sh
+"${compose[@]}" --profile build --profile test build --quiet dev-agent dev-llm produced-agent
 "${compose[@]}" up -d --build --quiet-pull --wait agent-deployer
 scripts/agent-runtime.sh apply
 "${compose[@]}" run --rm integration-tests go test -tags=integration -count=1 "$@" ./internal/integration/...

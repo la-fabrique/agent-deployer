@@ -1,0 +1,25 @@
+name: docker-agent
+description: Puts the pinned Docker Agent image in the local image store, built once per pinned commit
+
+# The build takes minutes: its image is kept from one run to the next, until the commit pinned in the build script
+# changes. A release reuses the image the runs of main built.
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/docker-agent.tar
+        key: docker-agent-${{ hashFiles('scripts/docker-agent-build.sh') }}
+    - if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: docker load --quiet --input "$RUNNER_TEMP/docker-agent.tar"
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: scripts/docker-agent-build.sh && docker save --output "$RUNNER_TEMP/docker-agent.tar" ai-build-docker-agent:dev
+    # Saved at once: a run the tests fail still spares the build to the next one.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/docker-agent.tar
+        key: ${{ steps.cache.outputs.cache-primary-key }}
