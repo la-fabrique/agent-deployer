@@ -5,14 +5,30 @@ import "context"
 // Runtime starts and stops the agents; one per deployer.
 type Runtime interface {
 	Host(agent string) string
-	// Prepare gets what a start of this image needs, without touching the agent that runs.
-	Prepare(ctx context.Context, image string) error
-	// Start replaces the agent that runs and returns once the new one answers.
+	// Prepare gets the image and creates the agent's files, without touching the agent that runs; it returns the
+	// workspace to start from.
+	Prepare(ctx context.Context, w Workload, files []File) (workspace string, err error)
+	// Discard removes a prepared workspace that will not start.
+	Discard(workspace string) error
+	// Start replaces the agent that runs and returns once the new one answers; the agent's other workspaces are removed.
 	Start(ctx context.Context, w Workload) error
+	// Remove stops the agent and removes its files.
 	Remove(ctx context.Context, agent string) error
 	// Instance is found only while the agent runs.
 	Instance(ctx context.Context, agent string) (Instance, bool, error)
 	Running(ctx context.Context) (map[string]Instance, error)
+}
+
+// Versions are the published versions of the agents' workspaces, where the factory keeps them.
+type Versions interface {
+	// Files are complete and match the digest asked for.
+	Files(ctx context.Context, version Package) ([]File, error)
+}
+
+// File is one file of a published version, its path relative to the agent's folder.
+type File struct {
+	Path    string
+	Content []byte
 }
 
 // Workload is one agent at one revision, as the runtime starts it.
@@ -20,7 +36,7 @@ type Workload struct {
 	Name     string
 	Revision string
 	Image    string
-	// The folder of the published version of the agent's workspace, relative to the definitions volume.
+	// Where Prepare created the files of the published version, in the runtime's own terms.
 	Workspace string
 	Env       map[string]string
 	// Digest of the versions of the company tools' access in Env.

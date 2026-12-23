@@ -3,10 +3,8 @@ package deployer
 import (
 	"errors"
 	"fmt"
-	"path"
 	"regexp"
 	"slices"
-	"strings"
 )
 
 // Deployment is what the factory asks for one agent: names and references only, never a secret's value.
@@ -66,7 +64,6 @@ var (
 
 var namePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// The digest names the folder of the published version: it must not lead elsewhere either.
 var digestPattern = regexp.MustCompile(`^(sha256:)?[0-9a-f]{64}$`)
 
 // The variables of each LLM provider that Docker Agent reads natively: the agent's key and the LLM's address.
@@ -80,7 +77,6 @@ func (d Deployment) validate() error {
 		return fmt.Errorf("%w: agent name %q", ErrInvalid, d.Name)
 	case d.Revision == "":
 		return fmt.Errorf("%w: a revision is required", ErrInvalid)
-	// The Docker deployer reads the version from a folder named after the reference and the digest: neither may leave it.
 	case !namePattern.MatchString(d.Package.Reference) || !digestPattern.MatchString(d.Package.Digest):
 		return fmt.Errorf("%w: package reference %q and its digest", ErrInvalid, d.Package.Reference)
 	case len(d.LLM.Models) == 0:
@@ -107,10 +103,4 @@ func (g Guarantees) missing(required []string) []string {
 		}
 	}
 	return missing
-}
-
-// The factory freezes each published version of a workspace there, outside every agent's own folder: a new draft
-// never reaches the running agent.
-func versionFolderOf(p Package) string {
-	return path.Join(".versions", p.Reference, strings.TrimPrefix(p.Digest, "sha256:"))
 }

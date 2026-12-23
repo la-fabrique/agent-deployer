@@ -8,15 +8,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-
 	"io"
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -115,30 +111,6 @@ func deployer(t *testing.T, method, path string, body any) reply {
 func uniqueName(t *testing.T) string {
 	t.Helper()
 	return "it-" + strings.ToLower(rand.Text()[:10])
-}
-
-// version is one published version of an agent's workspace, as the factory freezes it on the definitions volume.
-type version struct {
-	reference string
-	digest    string
-}
-
-// publishedVersion writes the version the factory would copy; without a definition, the agent cannot start.
-func publishedVersion(t *testing.T, agent, definition string) version {
-	t.Helper()
-	sum := sha256.Sum256([]byte(agent + definition))
-	v := version{reference: agent, digest: "sha256:" + hex.EncodeToString(sum[:])}
-	folder := filepath.Join(env(t, "DEFINITIONS_DIR"), ".versions", v.reference, strings.TrimPrefix(v.digest, "sha256:"))
-	// Readable by the agent's user, who is not the tests'.
-	if err := os.MkdirAll(folder, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if definition != "" {
-		if err := os.WriteFile(filepath.Join(folder, agent+".yaml"), []byte(definition), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return v
 }
 
 // deployment is the request the factory sends for the agent at this version.

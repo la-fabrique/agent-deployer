@@ -163,10 +163,11 @@ components:
       type: object
       description: |
         The agent's whole workspace (definition, AGENTS.md, skills), as one OCI artifact. Until it
-        exists, the Docker deployer reads the same digest from the definitions volume.
+        exists, the Docker deployer reads the version in the factory's database: `reference` is the
+        agent's name there, `digest` the fingerprint of all the version's files.
       required: [reference, digest]
       properties:
-        reference: { type: string, examples: ["registry.example/agents/support-rh"] }
+        reference: { type: string, examples: ["support-rh"] }
         digest: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
     AgentDeployment:
       type: object

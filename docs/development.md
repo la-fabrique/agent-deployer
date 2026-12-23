@@ -24,7 +24,8 @@ In `packages/agent-deployer`:
 | `cmd/agent-deployer/main.go` | reads the configuration and assembles the rest; `agent-deployer healthcheck <host:port>` is the container healthcheck (the image has no shell) |
 | `internal/contract` | the HTTP contract and the check of each caller's token |
 | `internal/deployer` | the runtime-neutral core: requests, states, secrets, replacement and removal |
-| `internal/docker` | the Docker runtime, through the Docker Engine API |
+| `internal/factory` | reads the published versions in the factory's database and checks their digest |
+| `internal/docker` | the Docker runtime, through the Docker Engine API, and the agents' files on the deployer's volume |
 | `internal/registry` | declares and withdraws the agents in the agent registry, on its `External` runtime |
 | `internal/secrets` | the vault (agent tokens, company tools' access) and the LLM key registry |
 | `internal/keycloak` | checks the callers' tokens and gets the deployer's own |
@@ -57,7 +58,8 @@ caller ──PUT /agents──▶ agent-deployer ──▶ agent-docker-proxy �
                           │  │  │  └──▶ Keycloak (its token, the callers' tokens)
                           │  │  └─────▶ agent-registry (declares the agent on the External runtime)
                           │  └────────▶ OpenBao (writes agent-tokens/<name>, reads company-tools/<tool>)
-                          └───────────▶ dev-registry-llm-key (declares the key's hash, revokes the previous ones)
+                          ├───────────▶ dev-registry-llm-key (declares the key's hash, revokes the previous ones)
+                          └───────────▶ postgres, database factory (reads the published versions)
 ```
 
 - The runtime (`compose.runtime.yml`) is its own Compose project, `<project>-runtime`, started first by
@@ -65,9 +67,10 @@ caller ──PUT /agents──▶ agent-deployer ──▶ agent-docker-proxy �
   declares the `external` runtime in the registry once it is up.
 - The agents are started by the deployer, not by Compose: `scripts/remove-published-agents.sh` removes them by their
   label `ai-build.project=<project>`, before the stack goes down.
-- An agent mounts read-only `.versions/<reference>/<digest>/` of the definitions volume (`<project>_definitions`),
-  where the factory freezes each published version. In this repository, the integration tests write it; a version
-  must exist before its agent is deployed.
+- At each start, the deployer reads the version in `agent_files_v1.published_version_files` of the factory's database and
+  creates its files in `<agent>/start-<n>/` of its own volume (`<project>_agent-files`), which the agent mounts read-only.
+  In this repository, `compose.dev.yml` creates that table in place of the factory's view and the integration tests fill
+  it; a version must exist before its agent is deployed. `npm run stack:down` removes the volume.
 - `LLM_BASE_URL` defaults to an address that answers nothing: `dev-agent` calls no LLM. To deploy a real agent, set it
   and run `npm run produced-agent:build` first.
 
@@ -102,7 +105,8 @@ image is built with the name of the produced-agent image it runs (`RELEASED_AGEN
 | `DOCKER_API_URL` | the Docker proxy, required |
 | `AGENTS_NETWORK` | the network the agents join, required |
 | `AGENTS_PROJECT` | prefixes the containers' names and labels them, required |
-| `DEFINITIONS_VOLUME` | the volume of the published versions, required |
+| `FACTORY_DATABASE_URL` | the factory's PostgreSQL database, required; its role only needs to read `agent_files_v1.published_version_files` |
+| `AGENT_FILES_VOLUME` | the Docker name of the volume mounted on `/agent-files` in the deployer, where it creates the agents' files, required. The deployer inspects its own container at startup and stops if another volume is mounted there or if it cannot write in it: do not set `hostname` on its container |
 | `AGENT_START_TIMEOUT_SECONDS` | how long an agent may take to answer, 60 by default |
 | `PUBLISHED_AGENT_IMAGE` | the image every agent runs from, which must serve AG-UI on port 8084, path `/ag-ui`; by default the produced-agent image released with the deployer |
 | `DEPLOYER_ADDRESS` | listen address, `:8080` by default |

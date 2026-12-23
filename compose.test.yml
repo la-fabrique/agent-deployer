@@ -24,14 +24,15 @@ services:
       PRODUCED_AGENT_URL: http://produced-agent:8084/ag-ui
       PRODUCED_AGENT_TOKEN: &produced-agent-token dev-produced-agent-token
       AGENTS_OTLP_ENDPOINT: *otlp-endpoint
-      # The tests write here the published versions the factory would write.
-      DEFINITIONS_DIR: /definitions
+      # The tests publish the versions as the factory, which owns its database.
+      FACTORY_DATABASE_URL: postgres://factory:factory@postgres:5432/factory?sslmode=disable
+      AGENT_FILES_DIR: /agent-files
       CGO_ENABLED: "0"
       GOFLAGS: -mod=readonly
     networks: [default, agents]
     volumes:
       - .:/src:ro
-      - definitions:/definitions
+      - agent-files:/agent-files:ro
       - go-cache:/go/pkg/mod
       - go-build-cache:/root/.cache/go-build
     depends_on:
