@@ -3,20 +3,14 @@ package contract
 import "github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/deployer"
 
 // The contract's JSON documents; the fields the deployer does not act on yet (settings, needs, telemetry) are ignored.
+// So are engine and entry, whatever they hold: earlier callers still send them, but the deployer knows the image it
+// runs and where that image answers.
 type agentDeployment struct {
 	Revision string `json:"revision"`
-	Engine   struct {
-		Image string `json:"image"`
-	} `json:"engine"`
-	Package struct {
+	Package  struct {
 		Reference string `json:"reference"`
 		Digest    string `json:"digest"`
 	} `json:"package"`
-	Entry struct {
-		Protocol string `json:"protocol"`
-		Port     int    `json:"port"`
-		Path     string `json:"path"`
-	} `json:"entry"`
 	Groups []string `json:"groups"`
 	LLM    struct {
 		Provider string   `json:"provider"`
@@ -30,9 +24,7 @@ func (a agentDeployment) toDeployment(name string) deployer.Deployment {
 	return deployer.Deployment{
 		Name:               name,
 		Revision:           a.Revision,
-		Image:              a.Engine.Image,
 		Package:            deployer.Package{Reference: a.Package.Reference, Digest: a.Package.Digest},
-		Entry:              deployer.Entry{Protocol: a.Entry.Protocol, Port: a.Entry.Port, Path: a.Entry.Path},
 		Groups:             a.Groups,
 		LLM:                deployer.LLM{Provider: a.LLM.Provider, Models: a.LLM.Models},
 		Tools:              a.Tools,

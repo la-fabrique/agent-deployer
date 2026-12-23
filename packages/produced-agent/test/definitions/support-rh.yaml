@@ -1,0 +1,13 @@
+models:
+  claude:
+    provider: anthropic
+    model: claude-sonnet-4-0
+
+agents:
+  root:
+    model: claude
+    description: HR support agent
+    instruction: Answer the employees' questions about their contract and their leave.
+    toolsets:
+      - type: filesystem
+      - type: shell

@@ -14,6 +14,7 @@
     "ci:check": "scripts/check.sh",
     "ci:stack": "scripts/integration.sh",
     "image:build": "docker build -t ghcr.io/la-fabrique/agent-deployer/agent-deployer:dev packages/agent-deployer",
+    "produced-agent:build": "scripts/docker-agent-build.sh && docker build -t ghcr.io/la-fabrique/agent-deployer/produced-agent:dev packages/produced-agent",
     "adr:compact": "node .claude/skills/compact-adrs/scripts/adr-compact.mjs",
     "worktree:merge": ".claude/skills/merge-worktree/scripts/worktree-merge.sh"
   }

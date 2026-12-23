@@ -21,6 +21,9 @@ import (
 	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/secrets"
 )
 
+// Set when the binary is built: each release of the deployer runs the produced-agent image released with it.
+var releasedAgentImage string
+
 func main() {
 	// The runtime image has no shell nor curl: the container healthcheck calls the binary itself.
 	if len(os.Args) > 2 && os.Args[1] == "healthcheck" {
@@ -67,6 +70,10 @@ func run(ctx context.Context) error {
 		Project:           env.required("AGENTS_PROJECT"),
 		DefinitionsVolume: env.required("DEFINITIONS_VOLUME"),
 	}
+	agentImage := optional("PUBLISHED_AGENT_IMAGE", releasedAgentImage)
+	if agentImage == "" {
+		env.missing = append(env.missing, "PUBLISHED_AGENT_IMAGE")
+	}
 	if len(env.missing) > 0 {
 		return fmt.Errorf("missing variables: %s", strings.Join(env.missing, ", "))
 	}
@@ -101,6 +108,7 @@ func run(ctx context.Context) error {
 	core := deployer.New(runtime, catalog, deployer.NewSecrets(vault, llmKeys), deployer.Config{
 		// Plain containers: the secrets are in the agent's environment and its egress is open.
 		Guarantees: deployer.Guarantees{Runtime: "docker", Isolation: "container"},
+		AgentImage: agentImage,
 		LLMBaseURL: llmBaseURL,
 		Telemetry:  telemetry,
 		// The pull of the image on a first start, the start itself, then the declaration.

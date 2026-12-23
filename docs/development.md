@@ -10,7 +10,9 @@ deployer. Architecture: `design/architecture/` ([model](../design/architecture/w
 | Package | Content |
 |---|---|
 | `packages/agent-deployer` | the deployer (Go module, archetype `go-service`): `cmd/agent-deployer` and `internal/`, detailed below |
-| `packages/dev-agent` | stands in for a published agent's image: serves port 8084 behind its token and tells what it was started with; stops when its version holds no definition |
+| `packages/produced-agent` | the image every published agent runs from: Docker Agent (`serve ag-ui` on port 8084, path `/ag-ui`), at the commit of la-fabrique's fork pinned in `scripts/docker-agent-build.sh`; `test/definitions` holds the agent its test starts |
+| `packages/dev-llm` | stands in for the company's LLM (streamed Anthropic Messages API) in the test of `produced-agent`: repeats the message it is sent |
+| `packages/dev-agent` | stands in for the produced-agent image in the deployer's integration tests: serves port 8084 behind its token and tells what it was started with; stops when its version holds no definition |
 | `packages/dev-registry-llm-key` | stands in for the company's LLM key registry (management API, [contract](../design/architecture/contracts/llm-key-registry.openapi.yaml)); `PUT /scenario` with `dev`, `read-only` or `unreachable` |
 | `packages/iam-keycloak` | development Keycloak image and realm `agents` |
 | `packages/vault-openbao` | development OpenBao configuration: mounts, policies and tokens |
@@ -37,9 +39,10 @@ In `packages/agent-deployer`:
 | `npm run check [-- <package>]` | for each Go package: gofmt, go vet (integration tests included), unit tests, file layout and size |
 | `npm run fix` | gofmt on every file |
 | `npm test` | unit tests only |
-| `npm run stack:verify [-- -run <regexp>]` | starts the stack if needed, builds `dev-agent` and runs the integration tests inside its network; the stack stays up |
+| `npm run stack:verify [-- -run <regexp>]` | starts the stack if needed, builds `dev-agent`, `dev-llm` and `produced-agent` (Docker Agent takes minutes, once per pinned commit) and runs the integration tests inside its network; the stack stays up |
 | `npm run ci:check`, `npm run ci:stack` | what the CI jobs `check` and `integration` run |
 | `npm run image:build` | builds the image `ghcr.io/la-fabrique/agent-deployer/agent-deployer:dev` |
+| `npm run produced-agent:build` | builds Docker Agent if needed, then the image `ghcr.io/la-fabrique/agent-deployer/produced-agent:dev`, which a deployer built locally runs |
 | `npm run adr:compact [-- --apply]` | ADR compaction (skill `compact-adrs`) |
 | `npm run worktree:merge -- <worktree>` | merges a worktree into main (skill `merge-worktree`) |
 
@@ -65,12 +68,21 @@ caller ──PUT /agents──▶ agent-deployer ──▶ agent-docker-proxy �
 - An agent mounts read-only `.versions/<reference>/<digest>/` of the definitions volume (`<project>_definitions`),
   where the factory freezes each published version. In this repository, the integration tests write it; a version
   must exist before its agent is deployed.
-- `LLM_BASE_URL` defaults to an address that answers nothing: `dev-agent` calls no LLM. Set it to deploy a real agent.
+- `LLM_BASE_URL` defaults to an address that answers nothing: `dev-agent` calls no LLM. To deploy a real agent, set it
+  and run `npm run produced-agent:build` first.
 
 The integration tests run in a `golang` container of the Compose network (`compose.test.yml`), on the `agents` network
 too: they reach Keycloak at the address the deployer knows, and each agent at the address the chat would use. They
 stand in for the factory (`agent-publisher` client), the chat (reads the tokens in the vault) and the IT (enters the
-company tools' access).
+company tools' access). The deployer runs `dev-agent` there; `produced-agent` is tested apart, started by Compose as the
+deployer would start it, with `dev-llm` as its LLM.
+
+### Images
+
+A push to main and a `vX.Y.Z` tag publish `produced-agent`, then `agent-deployer`, under the same tags. The deployer's
+image is built with the name of the produced-agent image it runs (`RELEASED_AGENT_IMAGE`): `X.Y.Z` for a release,
+`sha-<commit>` for main. Agent Factory checks the definitions with the Docker Agent it pins itself: move the commit of
+`scripts/docker-agent-build.sh` with the factory's.
 
 ## Configuration
 
@@ -92,6 +104,7 @@ company tools' access).
 | `AGENTS_PROJECT` | prefixes the containers' names and labels them, required |
 | `DEFINITIONS_VOLUME` | the volume of the published versions, required |
 | `AGENT_START_TIMEOUT_SECONDS` | how long an agent may take to answer, 60 by default |
+| `PUBLISHED_AGENT_IMAGE` | the image every agent runs from, which must serve AG-UI on port 8084, path `/ag-ui`; by default the produced-agent image released with the deployer |
 | `DEPLOYER_ADDRESS` | listen address, `:8080` by default |
 
 What other systems read, and must not change without a decision: the contract, the vault paths
@@ -100,8 +113,8 @@ What other systems read, and must not change without a decision: the contract, t
 to an agent (`AGENT_NAME`, `VERSION_DIGEST`, `AGUI_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, and,
 when the deployer has them, `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`).
 
-An agent already running gets a changed OpenTelemetry setting at its next start by the deployer: a new revision, or a
-changed access of its tools. The same revision alone does not restart it.
+An agent already running gets a changed OpenTelemetry setting or a new image at its next start by the deployer: a new
+revision, or a changed access of its tools. The same revision alone does not restart it.
 
 Once `OTEL_EXPORTER_OTLP_ENDPOINT` is set, a deployment fails when the access of one of its tools
 (`company-tools/<tool>`) names an `OTEL_EXPORTER_OTLP_*` variable or `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`.

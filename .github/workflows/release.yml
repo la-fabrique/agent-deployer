@@ -22,9 +22,10 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IMAGE: ghcr.io/${{ github.repository }}/agent-deployer
+          IMAGES: ghcr.io/${{ github.repository }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           prerelease=$([[ "$version" == *-* ]] && echo --prerelease || true)
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes $prerelease \
-            --notes "$(printf 'Image:\n\n```\ndocker pull %s:%s\n```\n' "$IMAGE" "$version")"
+            --notes "$(printf 'The deployer, and the image it runs the agents from:\n\n```\ndocker pull %s\ndocker pull %s\n```\n' \
+              "$IMAGES/agent-deployer:$version" "$IMAGES/produced-agent:$version")"

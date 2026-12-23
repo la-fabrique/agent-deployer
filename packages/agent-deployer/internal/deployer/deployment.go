@@ -13,10 +13,8 @@ import (
 type Deployment struct {
 	Name     string
 	Revision string
-	Image    string
 	// The agent's whole workspace, by reference.
 	Package Package
-	Entry   Entry
 	Groups  []string
 	LLM     LLM
 	// Names of the registry's validated MCP servers the definition uses.
@@ -27,12 +25,6 @@ type Deployment struct {
 type Package struct {
 	Reference string
 	Digest    string
-}
-
-type Entry struct {
-	Protocol string
-	Port     int
-	Path     string
 }
 
 type LLM struct {
@@ -86,13 +78,11 @@ func (d Deployment) validate() error {
 	switch {
 	case !namePattern.MatchString(d.Name):
 		return fmt.Errorf("%w: agent name %q", ErrInvalid, d.Name)
-	case d.Revision == "" || d.Image == "":
-		return fmt.Errorf("%w: revision and engine image are required", ErrInvalid)
+	case d.Revision == "":
+		return fmt.Errorf("%w: a revision is required", ErrInvalid)
 	// The Docker deployer reads the version from a folder named after the reference and the digest: neither may leave it.
 	case !namePattern.MatchString(d.Package.Reference) || !digestPattern.MatchString(d.Package.Digest):
 		return fmt.Errorf("%w: package reference %q and its digest", ErrInvalid, d.Package.Reference)
-	case d.Entry.Protocol != "ag-ui" || d.Entry.Port <= 0:
-		return fmt.Errorf("%w: only an ag-ui entry with a port is served", ErrInvalid)
 	case len(d.LLM.Models) == 0:
 		return fmt.Errorf("%w: the agent names no LLM model", ErrInvalid)
 	}

@@ -1,0 +1,19 @@
+# Built by scripts/docker-agent-build.sh at a pinned commit: the AG-UI server is not in a Docker release yet.
+FROM ai-build-docker-agent:dev AS docker-agent
+
+# Image of every published agent: the definition is not baked in, the deployer mounts read-only the published version of
+# the agent's workspace and names the file to serve in AGENT_NAME.
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 1000 docker-agent && useradd -u 1000 -g docker-agent -M -s /usr/sbin/nologin docker-agent
+COPY --from=docker-agent /docker-agent /docker-agent
+USER docker-agent
+ENV TELEMETRY_ENABLED=false
+# Every route requires the token: an open port is enough.
+HEALTHCHECK --interval=1s --timeout=2s --retries=30 CMD ["bash", "-c", "exec 3<>/dev/tcp/localhost/8084"]
+# serve ag-ui has no native environment variable for its token, hence the shell and --auth-token; the deployer draws
+# AGUI_TOKEN for each container. The container is the isolation, so native tools run without confirmation.
+# The endpoint alone exports nothing: Docker Agent sends its OpenTelemetry traces only with --otel.
+# It fixes service.name and names the span after the agent's key in the YAML, often "root": only a resource attribute
+# tells the agents apart. It comes last, so that it wins over the same key in OTEL_RESOURCE_ATTRIBUTES.
+ENTRYPOINT ["/bin/sh", "-c", "export OTEL_RESOURCE_ATTRIBUTES=\"${OTEL_RESOURCE_ATTRIBUTES:+$OTEL_RESOURCE_ATTRIBUTES,}agent_factory.agent.name=$AGENT_NAME\"; exec /docker-agent serve ag-ui \"/definitions/$AGENT_NAME.yaml\" --listen 0.0.0.0:8084 --safety autonomous --auth-token \"$AGUI_TOKEN\" ${OTEL_EXPORTER_OTLP_ENDPOINT:+--otel} --session-db /data/session.db --working-dir /work --data-dir /data --cache-dir /data/cache --config-dir /data/config"]
