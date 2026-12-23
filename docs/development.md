@@ -68,9 +68,11 @@ caller ──PUT /agents──▶ agent-deployer ──▶ agent-docker-proxy �
 - The agents are started by the deployer, not by Compose: `scripts/remove-published-agents.sh` removes them by their
   label `ai-build.project=<project>`, before the stack goes down.
 - At each start, the deployer reads the version in `agent_files_v1.published_version_files` of the factory's database and
-  creates its files in `<agent>/start-<n>/` of its own volume (`<project>_agent-files`), which the agent mounts read-only.
-  In this repository, `compose.dev.yml` creates that table in place of the factory's view and the integration tests fill
-  it; a version must exist before its agent is deployed. `npm run stack:down` removes the volume.
+  creates its files in `<agent>/start-<n>/` of its own volume (`<project>_deployer-agent-files`), which the agent mounts
+  read-only. In this repository, `compose.dev.yml` creates that table in place of the factory's view, from the factory's
+  [contract](../design/architecture/contracts/agent-files.v1.sql), and the integration tests fill it. The contract is an
+  exact copy of the same file in Agent Factory: copy it again when it changes there, never edit it here. A version
+  must exist before its agent is deployed. `npm run stack:down` removes the volume.
 - `LLM_BASE_URL` defaults to an address that answers nothing: `dev-agent` calls no LLM. To deploy a real agent, set it
   and run `npm run produced-agent:build` first.
 

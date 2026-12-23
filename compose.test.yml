@@ -32,7 +32,7 @@ services:
     networks: [default, agents]
     volumes:
       - .:/src:ro
-      - agent-files:/agent-files:ro
+      - deployer-agent-files:/agent-files:ro
       - go-cache:/go/pkg/mod
       - go-build-cache:/root/.cache/go-build
     depends_on:
