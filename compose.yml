@@ -38,9 +38,9 @@ services:
       # The factory's database, with a role that only reads the published versions of the agents.
       - FACTORY_DATABASE_URL
       # The volume below, by the name Docker knows: each agent mounts only its own folder, read-only.
-      - AGENT_FILES_VOLUME=${COMPOSE_PROJECT_NAME}_agent-files
+      - AGENT_FILES_VOLUME=${COMPOSE_PROJECT_NAME}_deployer-agent-files
     volumes:
-      - agent-files:/agent-files
+      - deployer-agent-files:/agent-files
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -54,10 +54,11 @@ services:
       retries: 3
 
 # The files the running agents start from, created by the deployer. Docker restarts an agent from them: they outlive the
-# deployer's container.
+# deployer's container. Named after the deployer: another product installed in the same Compose project may keep agents'
+# files too, under another user.
 volumes:
-  agent-files:
-    name: ${COMPOSE_PROJECT_NAME}_agent-files
+  deployer-agent-files:
+    name: ${COMPOSE_PROJECT_NAME}_deployer-agent-files
 
 # Created by the runtime (scripts/agent-runtime.sh up), named after this project so that worktrees stay apart.
 networks:

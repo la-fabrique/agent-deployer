@@ -70,6 +70,9 @@ services:
     configs:
       - source: postgres-databases
         target: /docker-entrypoint-initdb.d/databases.sql
+      # Outside the init folder, which would run it in the postgres database: databases.sql runs it in the factory's.
+      - source: agent-files-contract
+        target: /contracts/agent-files.v1.sql
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
@@ -150,6 +153,8 @@ services:
       retries: 3
 
 configs:
+  agent-files-contract:
+    file: ./design/architecture/contracts/agent-files.v1.sql
   postgres-databases:
     content: |
       CREATE ROLE agentregistry LOGIN PASSWORD 'agentregistry';
@@ -164,13 +169,6 @@ configs:
       -- Stands in for the view the factory opens to the deployer; the integration tests publish the versions here.
       \connect factory
       SET ROLE factory;
-      CREATE SCHEMA agent_files_v1;
-      CREATE TABLE agent_files_v1.published_version_files (
-          agent   text  NOT NULL,
-          digest  text  NOT NULL,
-          path    text  NOT NULL,
-          content bytea NOT NULL,
-          PRIMARY KEY (agent, digest, path)
-      );
+      \i /contracts/agent-files.v1.sql
       GRANT USAGE ON SCHEMA agent_files_v1 TO agent_deployer;
       GRANT SELECT ON agent_files_v1.published_version_files TO agent_deployer;
