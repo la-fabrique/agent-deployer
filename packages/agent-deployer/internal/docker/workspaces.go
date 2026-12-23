@@ -14,6 +14,15 @@ import (
 // writes in the folder of another one: the agent that runs mounts its own until it is replaced.
 type workspaces struct{ dir string }
 
+// A volume mounted for writing can still belong to another user than the deployer's.
+func (w workspaces) checkWritable() error {
+	probe, err := os.CreateTemp(w.dir, ".write-check-")
+	if err != nil {
+		return fmt.Errorf("the deployer cannot write in %s: %w", w.dir, err)
+	}
+	return errors.Join(probe.Close(), os.Remove(probe.Name()))
+}
+
 // create returns the new folder, relative to the volume. The agent's user is not the deployer's: it must be able to
 // read everything.
 func (w workspaces) create(agent string, files []deployer.File) (string, error) {

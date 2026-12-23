@@ -25,6 +25,8 @@ import (
 // The image creates this folder with the deployer's user as owner, which the volume mounted there takes.
 const agentFilesDir = "/agent-files"
 
+const startupCheckTimeout = 10 * time.Second
+
 // Set when the binary is built: each release of the deployer runs the produced-agent image released with it.
 var releasedAgentImage string
 
@@ -96,6 +98,15 @@ func run(ctx context.Context) error {
 
 	runtime, err := docker.New(dockerURL, runtimeConfig)
 	if err != nil {
+		return err
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		return err
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, startupCheckTimeout)
+	defer cancel()
+	if err := runtime.CheckFilesVolume(checkCtx, hostname); err != nil {
 		return err
 	}
 	ownToken := keycloak.NewClientCredentials(issuer, clientID, clientSecret, optional("AGENT_REGISTRY_SCOPE", "agent-registry"))

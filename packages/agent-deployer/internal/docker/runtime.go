@@ -68,6 +68,30 @@ func (r *Runtime) containerName(agent string) string {
 	return r.config.Project + "-" + r.Host(agent)
 }
 
+// CheckFilesVolume fails unless the deployer writes the agents' files in the volume Docker mounts in the agents. A wrong
+// setting found later would already have removed the running agent. Docker names a container's host after its ID.
+func (r *Runtime) CheckFilesVolume(ctx context.Context, hostname string) error {
+	own, err := r.engine.inspectContainer(ctx, hostname)
+	if errors.Is(err, errNotFound) {
+		return fmt.Errorf("check the agents' files volume: no container %q on the Docker host: the deployer must run in a container of that host and keep the hostname Docker gives it", hostname)
+	}
+	if err != nil {
+		return fmt.Errorf("check the agents' files volume: %w", err)
+	}
+	index := slices.IndexFunc(own.Mounts, func(m containerMount) bool { return m.Destination == r.config.FilesDir })
+	if index < 0 {
+		return fmt.Errorf("no volume is mounted on %s: mount %q there", r.config.FilesDir, r.config.FilesVolume)
+	}
+	mount := own.Mounts[index]
+	if mount.Type != "volume" || mount.Name != r.config.FilesVolume {
+		return fmt.Errorf("the agents would mount the volume %q, but %s is the %s %q", r.config.FilesVolume, r.config.FilesDir, mount.Type, mount.Name)
+	}
+	if !mount.RW {
+		return fmt.Errorf("the volume %q is mounted read-only on %s", mount.Name, r.config.FilesDir)
+	}
+	return r.workspaces.checkWritable()
+}
+
 // Prepare pulls the image when the Docker host does not have it, then creates the agent's files.
 func (r *Runtime) Prepare(ctx context.Context, w deployer.Workload, files []deployer.File) (string, error) {
 	if err := r.engine.ensureImage(ctx, w.Image); err != nil {

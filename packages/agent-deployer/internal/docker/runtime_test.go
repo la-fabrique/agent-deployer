@@ -28,6 +28,7 @@ type fakeEngine struct {
 type fakeContainer struct {
 	labels  map[string]string
 	running bool
+	mounts  []containerMount
 }
 
 func newRuntime(t *testing.T) (*Runtime, *fakeEngine) {
@@ -70,6 +71,7 @@ func (f *fakeEngine) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"State": map[string]any{"Running": container.running}, "RestartCount": restartCount, "Config": map[string]any{"Labels": container.labels},
+			"Mounts": container.mounts,
 		})
 		if f.exits {
 			container.running = false

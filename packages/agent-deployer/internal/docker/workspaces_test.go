@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/deployer"
@@ -101,5 +102,61 @@ func TestAFileNeverLeavesItsWorkspace(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(filepath.Join(runtime.config.FilesDir, "support-rh")); len(left) != 0 {
 		t.Errorf("left behind: %v", left)
+	}
+}
+
+func TestTheDeployerStartsOnlyWithTheVolumeTheAgentsMount(t *testing.T) {
+	for name, test := range map[string]struct {
+		change func(*containerMount)
+		want   string
+	}{
+		"the same volume":      {func(*containerMount) {}, ""},
+		"another volume":       {func(m *containerMount) { m.Name = "other_agent-files" }, `is the volume "other_agent-files"`},
+		"a folder of the host": {func(m *containerMount) { m.Type, m.Name = "bind", "" }, "is the bind"},
+		"mounted elsewhere":    {func(m *containerMount) { m.Destination = "/elsewhere" }, "no volume is mounted"},
+		"read-only":            {func(m *containerMount) { m.RW = false }, "read-only"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runtime, fake := newRuntime(t)
+			mount := containerMount{Type: "volume", Name: "stack_agent-files", Destination: runtime.config.FilesDir, RW: true}
+			test.change(&mount)
+			fake.containers["deployer"] = &fakeContainer{running: true, mounts: []containerMount{mount}}
+
+			err := runtime.CheckFilesVolume(context.Background(), "deployer")
+
+			if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
+				t.Errorf("err = %v, want %q", err, test.want)
+			}
+			if left, _ := os.ReadDir(runtime.config.FilesDir); len(left) != 0 {
+				t.Errorf("left behind: %v", left)
+			}
+		})
+	}
+}
+
+func TestTheDeployerDoesNotStartWhenItCannotWriteTheFiles(t *testing.T) {
+	runtime, fake := newRuntime(t)
+	fake.containers["deployer"] = &fakeContainer{running: true, mounts: []containerMount{
+		{Type: "volume", Name: "stack_agent-files", Destination: runtime.config.FilesDir, RW: true},
+	}}
+	// A missing folder refuses the write for root too, unlike a folder without write permission.
+	if err := os.Remove(runtime.config.FilesDir); err != nil {
+		t.Fatal(err)
+	}
+
+	err := runtime.CheckFilesVolume(context.Background(), "deployer")
+
+	if err == nil || !strings.Contains(err.Error(), "cannot write") {
+		t.Errorf("err = %v, want the write refused", err)
+	}
+}
+
+func TestTheDeployerDoesNotStartWhenItsContainerIsNotFound(t *testing.T) {
+	runtime, _ := newRuntime(t)
+
+	err := runtime.CheckFilesVolume(context.Background(), "renamed")
+
+	if err == nil || !strings.Contains(err.Error(), `no container "renamed"`) {
+		t.Errorf("err = %v, want the missing container reported", err)
 	}
 }

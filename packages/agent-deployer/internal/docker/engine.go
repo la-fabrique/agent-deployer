@@ -33,6 +33,14 @@ type containerInspect struct {
 	State        containerState
 	RestartCount int
 	Config       struct{ Labels map[string]string }
+	Mounts       []containerMount
+}
+
+type containerMount struct {
+	Type        string
+	Name        string
+	Destination string
+	RW          bool
 }
 
 func (c *containerInspect) isUp() bool { return c.State.Running && !c.State.Restarting }

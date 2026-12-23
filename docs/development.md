@@ -106,7 +106,7 @@ image is built with the name of the produced-agent image it runs (`RELEASED_AGEN
 | `AGENTS_NETWORK` | the network the agents join, required |
 | `AGENTS_PROJECT` | prefixes the containers' names and labels them, required |
 | `FACTORY_DATABASE_URL` | the factory's PostgreSQL database, required; its role only needs to read `agent_files_v1.published_version_files` |
-| `AGENT_FILES_VOLUME` | the Docker name of the volume mounted on `/agent-files` in the deployer, where it creates the agents' files, required |
+| `AGENT_FILES_VOLUME` | the Docker name of the volume mounted on `/agent-files` in the deployer, where it creates the agents' files, required. The deployer inspects its own container at startup and stops if another volume is mounted there or if it cannot write in it: do not set `hostname` on its container |
 | `AGENT_START_TIMEOUT_SECONDS` | how long an agent may take to answer, 60 by default |
 | `PUBLISHED_AGENT_IMAGE` | the image every agent runs from, which must serve AG-UI on port 8084, path `/ag-ui`; by default the produced-agent image released with the deployer |
 | `DEPLOYER_ADDRESS` | listen address, `:8080` by default |
