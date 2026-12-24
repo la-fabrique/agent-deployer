@@ -81,6 +81,7 @@ func TestNewGroupsAreDeclaredWhenTheMoveToTheNewImageFails(t *testing.T) {
 		"image not pulled":     {func(f fixture) { f.runtime.failPrepare = errors.New("registry unreachable") }, 1},
 		"LLM key refused":      {func(f fixture) { f.keys.failDeclare = errors.New("read-only") }, 1},
 		"vault out of reach":   {func(f fixture) { f.vault.unreachable = errors.New("vault unreachable") }, 1},
+		"token refused":        {func(f fixture) { f.vault.failWrite = errors.New("permission denied") }, 2},
 		"agent does not start": {func(f fixture) { f.runtime.failStart = errors.New("stopped while starting") }, 2},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: proposed
 date: 2026-12-24
 elements: [dockerDeployer, dockerProxy, publishedAgent, vault]
 supersedes: null
@@ -14,7 +14,8 @@ declaration and its secrets were removed. Since [ADR 11](0011-an-agent-published
 publishing every agent again after an upgrade could remove them all because of one faulty image.
 
 Two containers cannot answer at once: both carry the host name the registry gives the chat, and Docker would send the
-chat to either. Moving that name needs the Docker API's network endpoints, which the proxy keeps closed.
+chat to either. Moving that name needs the Docker API's network endpoints, which the proxy keeps closed
+([docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy/tree/v0.4.1), `NETWORKS`).
 
 ## Options considered
 
@@ -50,4 +51,6 @@ support-rh (0.1.0) ──stop──▶ kept ── support-rh.next (0.2.0) answe
 - The agent does not answer while its replacement starts, up to `AGENT_START_TIMEOUT_SECONDS`.
 - A deployer stopped in the middle of a replacement leaves the agent stopped or not yet settled: publishing it again
   repairs it.
+- A vault that is ready but refuses the token interrupts the agent at each attempt. At a new revision, the registry then
+  keeps the groups and tools of that revision, already declared: the deployer does not know the previous ones.
 - The vault's `/sys/health` must be reachable from the deployer.
