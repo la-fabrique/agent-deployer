@@ -29,10 +29,16 @@ type containerState struct {
 	Health     *struct{ Status string }
 }
 
+type containerConfig struct {
+	// The name the container was created from; the Image beside Config is an ID.
+	Image  string
+	Labels map[string]string
+}
+
 type containerInspect struct {
 	State        containerState
 	RestartCount int
-	Config       struct{ Labels map[string]string }
+	Config       containerConfig
 	Mounts       []containerMount
 }
 

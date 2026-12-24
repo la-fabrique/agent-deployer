@@ -119,8 +119,13 @@ What other systems read, and must not change without a decision: the contract, t
 to an agent (`AGENT_NAME`, `VERSION_DIGEST`, `AGUI_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, and,
 when the deployer has them, `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`).
 
-An agent already running gets a changed OpenTelemetry setting or a new image at its next start by the deployer: a new
-revision, or a changed access of its tools. The same revision alone does not restart it.
+An upgrade of the deployer restarts no agent. An agent moves to the deployer's new image at its next publication, even at
+the same revision: the deployer compares the image's name with the one the container was created from, so another image
+under the same tag goes unnoticed. While the vault is out of reach, the agent stays on its image and the deployment
+fails, to be sent again.
+
+A changed OpenTelemetry setting reaches a running agent only at its next start: a new revision, a changed access of its
+tools or a new image. The same revision alone does not restart it.
 
 Once `OTEL_EXPORTER_OTLP_ENDPOINT` is set, a deployment fails when the access of one of its tools
 (`company-tools/<tool>`) names an `OTEL_EXPORTER_OTLP_*` variable or `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`.

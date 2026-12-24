@@ -51,6 +51,8 @@ type Instance struct {
 	Revision string
 	Access   string
 	Endpoint string
+	// The image it was started from, as its Workload named it; Running leaves it empty.
+	Image string
 }
 
 // Catalog is the agent registry, where the chat finds the agents.

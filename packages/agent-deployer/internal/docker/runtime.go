@@ -145,7 +145,9 @@ func (r *Runtime) Instance(ctx context.Context, agent string) (deployer.Instance
 	if err != nil || !inspect.isUp() {
 		return deployer.Instance{}, false, err
 	}
-	return instanceOf(inspect.Config.Labels), true, nil
+	instance := instanceOf(inspect.Config.Labels)
+	instance.Image = inspect.Config.Image
+	return instance, true, nil
 }
 
 // Running lists the agents whose container runs.

@@ -97,8 +97,9 @@ func (d *Deployer) run(ctx context.Context, started *attempt, deployment Deploym
 	d.attempts.finish(deployment.Name, started, err)
 }
 
-// runLocked keeps a container that already serves the revision with the tools' access the IT entered: only its
-// declaration is renewed (groups, tools), even when the vault cannot tell that access.
+// runLocked keeps a container that already serves the revision, from the deployer's image and with the tools' access the
+// IT entered: only its declaration is renewed (groups, tools). A vault that cannot tell that access keeps it too, even
+// on another image: its replacement could not be given the access.
 func (d *Deployer) runLocked(ctx context.Context, deployment Deployment) error {
 	served, found, err := d.runtime.Instance(ctx, deployment.Name)
 	if err != nil {
@@ -114,7 +115,7 @@ func (d *Deployer) runLocked(ctx context.Context, deployment Deployment) error {
 	if err != nil {
 		return err
 	}
-	if serves && served.Access == access.Digest {
+	if serves && served.Access == access.Digest && served.Image == d.config.AgentImage {
 		if err := d.catalog.Declare(ctx, listingOf(deployment, d.servedEndpoint(deployment.Name, served))); err != nil {
 			return fmt.Errorf("the agent keeps running as it was, its declaration is not renewed: %w", err)
 		}

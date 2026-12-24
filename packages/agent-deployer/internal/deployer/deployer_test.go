@@ -66,7 +66,7 @@ func (f *fakeRuntime) Start(ctx context.Context, w Workload) error {
 	if f.failStart != nil {
 		return f.failStart
 	}
-	f.running[w.Name] = Instance{Revision: w.Revision, Access: w.Access, Endpoint: "http://agent-" + w.Name + ":8084/ag-ui"}
+	f.running[w.Name] = Instance{Revision: w.Revision, Access: w.Access, Endpoint: "http://agent-" + w.Name + ":8084/ag-ui", Image: w.Image}
 	return nil
 }
 
