@@ -68,6 +68,9 @@ func (r *Runtime) containerName(agent string) string {
 	return r.config.Project + "-" + r.Host(agent)
 }
 
+// The new container keeps this name until it is settled. An agent's name holds no dot: it cannot be another agent's.
+func (r *Runtime) nextContainerName(agent string) string { return r.containerName(agent) + ".next" }
+
 // CheckFilesVolume fails unless the deployer writes the agents' files in the volume Docker mounts in the agents. A wrong
 // setting found later would already have removed the running agent. Docker names a container's host after its ID.
 func (r *Runtime) CheckFilesVolume(ctx context.Context, hostname string) error {
@@ -102,13 +105,17 @@ func (r *Runtime) Prepare(ctx context.Context, w deployer.Workload, files []depl
 
 func (r *Runtime) Discard(workspace string) error { return r.workspaces.discard(workspace) }
 
-// Start replaces any container of the agent and returns once the new one answers; one that does not is removed.
+// Start stops the previous container before it starts the new one: both answer to the same host name, which the Docker
+// proxy does not let the deployer move from one to the other, and Docker would send the chat to either.
 func (r *Runtime) Start(ctx context.Context, w deployer.Workload) error {
-	name := r.containerName(w.Name)
+	name := r.nextContainerName(w.Name)
 	if err := r.engine.removeContainer(ctx, name); err != nil {
 		return err
 	}
 	id, err := r.engine.createContainer(ctx, name, r.specOf(w))
+	if err == nil {
+		err = r.engine.stopContainer(ctx, r.containerName(w.Name))
+	}
 	if err == nil {
 		err = r.engine.startContainer(ctx, id)
 	}
@@ -121,6 +128,17 @@ func (r *Runtime) Start(ctx context.Context, w deployer.Workload) error {
 		defer cancel()
 		return errors.Join(err, r.engine.removeContainer(removal, name))
 	}
+	return nil
+}
+
+func (r *Runtime) Settle(ctx context.Context, w deployer.Workload) error {
+	name := r.containerName(w.Name)
+	if err := r.engine.removeContainer(ctx, name); err != nil {
+		return err
+	}
+	if err := r.engine.renameContainer(ctx, r.nextContainerName(w.Name), name); err != nil {
+		return err
+	}
 	// The agent answers: files left behind are removed by its next start or its removal.
 	if err := r.workspaces.removeAllExcept(w.Name, w.Workspace); err != nil {
 		slog.Warn("the files of a previous version of the agent are not removed", "agent", w.Name, "error", err)
@@ -128,15 +146,36 @@ func (r *Runtime) Start(ctx context.Context, w deployer.Workload) error {
 	return nil
 }
 
+func (r *Runtime) Restore(ctx context.Context, w deployer.Workload) (bool, error) {
+	if err := r.engine.removeContainer(ctx, r.nextContainerName(w.Name)); err != nil {
+		return false, err
+	}
+	err := r.engine.startContainer(ctx, r.containerName(w.Name))
+	if errors.Is(err, errNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// The previous agent runs: files left behind are removed by its next start or its removal.
+	if err := r.workspaces.discard(w.Workspace); err != nil {
+		slog.Warn("the files of a version that did not start are not removed", "agent", w.Name, "error", err)
+	}
+	return true, nil
+}
+
 // Remove keeps the files of a container that could not be removed: it may still run from them.
 func (r *Runtime) Remove(ctx context.Context, agent string) error {
-	if err := r.engine.removeContainer(ctx, r.containerName(agent)); err != nil {
+	if err := errors.Join(
+		r.engine.removeContainer(ctx, r.nextContainerName(agent)),
+		r.engine.removeContainer(ctx, r.containerName(agent)),
+	); err != nil {
 		return err
 	}
 	return r.workspaces.removeAll(agent)
 }
 
-// Instance is found only while the agent's container runs.
+// Instance is found only while the agent's settled container runs.
 func (r *Runtime) Instance(ctx context.Context, agent string) (deployer.Instance, bool, error) {
 	inspect, err := r.engine.inspectContainer(ctx, r.containerName(agent))
 	if errors.Is(err, errNotFound) {
@@ -150,19 +189,26 @@ func (r *Runtime) Instance(ctx context.Context, agent string) (deployer.Instance
 	return instance, true, nil
 }
 
-// Running lists the agents whose container runs.
+// Running lists the agents whose settled container runs.
 func (r *Runtime) Running(ctx context.Context) (map[string]deployer.Instance, error) {
 	filters, err := json.Marshal(map[string][]string{"label": {projectLabel + "=" + r.config.Project, agentLabel}})
 	if err != nil {
 		return nil, err
 	}
-	var containers []struct{ Labels map[string]string }
+	var containers []struct {
+		Names  []string
+		Labels map[string]string
+	}
 	if err := r.engine.call(ctx, http.MethodGet, "/containers/json?filters="+url.QueryEscape(string(filters)), nil, &containers); err != nil {
 		return nil, err
 	}
 	running := map[string]deployer.Instance{}
 	for _, container := range containers {
-		running[container.Labels[agentLabel]] = instanceOf(container.Labels)
+		agent := container.Labels[agentLabel]
+		// Docker lists the names with a leading slash.
+		if slices.Contains(container.Names, "/"+r.containerName(agent)) {
+			running[agent] = instanceOf(container.Labels)
+		}
 	}
 	return running, nil
 }

@@ -342,11 +342,6 @@
         },
         {
           "from": "dockerDeployer",
-          "to": "vault",
-          "description": "Writes the agent's new token"
-        },
-        {
-          "from": "dockerDeployer",
           "to": "dockerProxy",
           "description": "Starts the agent's container"
         },
@@ -369,6 +364,11 @@
           "from": "dockerDeployer",
           "to": "agentRegistry",
           "description": "Declares support-rh once it answers"
+        },
+        {
+          "from": "dockerDeployer",
+          "to": "vault",
+          "description": "Writes the agent's new token"
         },
         {
           "from": "dockerDeployer",

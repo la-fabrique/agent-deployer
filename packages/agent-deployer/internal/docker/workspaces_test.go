@@ -30,6 +30,9 @@ func prepareAndStart(t *testing.T, runtime *Runtime, definition string) deployer
 	if err := runtime.Start(context.Background(), workload); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
+	if err := runtime.Settle(context.Background(), workload); err != nil {
+		t.Fatalf("Settle: %v", err)
+	}
 	return workload
 }
 

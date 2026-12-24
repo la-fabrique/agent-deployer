@@ -59,7 +59,34 @@ func (f *fakeEngine) serve(w http.ResponseWriter, r *http.Request) {
 		f.containers[r.URL.Query().Get("name")] = &fakeContainer{image: f.created["Image"].(string), labels: labels}
 		_ = json.NewEncoder(w).Encode(map[string]string{"Id": r.URL.Query().Get("name")})
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/start"):
-		f.containers[name].running = !f.stops
+		container, ok := f.containers[name]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if container.running {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		container.running = !f.stops
+	case r.Method == http.MethodPost && strings.HasSuffix(path, "/stop"):
+		container, ok := f.containers[name]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		container.running = false
+	case r.Method == http.MethodPost && strings.HasSuffix(path, "/rename"):
+		f.containers[r.URL.Query().Get("name")] = f.containers[name]
+		delete(f.containers, name)
+	case r.Method == http.MethodGet && path == "/containers/json":
+		listed := []map[string]any{}
+		for name, container := range f.containers {
+			if container.running {
+				listed = append(listed, map[string]any{"Names": []string{"/" + name}, "Labels": container.labels})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(listed)
 	case r.Method == http.MethodGet && strings.HasSuffix(path, "/json"):
 		container, ok := f.containers[name]
 		if !ok {

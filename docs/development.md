@@ -121,8 +121,12 @@ when the deployer has them, `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_INSTRUMENTAT
 
 An upgrade of the deployer restarts no agent. An agent moves to the deployer's new image at its next publication, even at
 the same revision: the deployer compares the image's name with the one the container was created from, so another image
-under the same tag goes unnoticed. While the vault is out of reach, the agent stays on its image and the deployment
-fails, to be sent again.
+under the same tag goes unnoticed.
+
+A replaced agent is stopped while the new one starts, as the container `<name>.next`. When the new one does not answer,
+the previous one starts again with its token and the deployment fails, to be sent again. While the image cannot be pulled
+or the vault is out of reach (`/v1/sys/health`), the agent is not stopped. In all these cases, a request at the revision
+that runs still has its groups and tools declared.
 
 A changed OpenTelemetry setting reaches a running agent only at its next start: a new revision, a changed access of its
 tools or a new image. The same revision alone does not restart it.

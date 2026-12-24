@@ -29,8 +29,8 @@ A request at the same revision keeps the container only if it also runs from the
 is replaced as for a new revision. The deployer reads the image in `Config.Image` of the inspected container, the name it
 was created from ([Docker Engine API](https://docs.docker.com/reference/api/engine/version/v1.51.yaml), `ContainerConfig`).
 
-When the vault is out of reach, the replacement could not be given its tools' access: the agent stays on its image, its
-declaration is renewed, and the deployment fails with its reason.
+When the agent cannot be replaced (vault out of reach, image not pulled, new container that does not answer), it stays on
+its image, its declaration is renewed with the request's groups and tools, and the deployment fails with its reason.
 
 ```
 support-rh runs produced-agent:0.1.0 ── deployer upgraded to 0.2.0 ──▶ nothing restarts
@@ -40,6 +40,6 @@ factory ──PUT /agents/support-rh, same revision──▶ deployer ──0.1.
 ## Consequences
 
 - Publishing every agent again after an upgrade moves them all to the new image.
-- Such a request draws a new token and a new LLM key, as any start, and fails if the new image cannot be pulled: the
-  running agent then stays as it was.
+- Such a request draws a new token and a new LLM key, as any start. An image that does not start costs an interruption,
+  not the agent ([ADR 12](0012-the-previous-agent-comes-back-when-its-replacement-does-not-start.md)).
 - An image rebuilt under the same tag goes unnoticed: the installation names its image by a tag that does not move.

@@ -36,6 +36,8 @@ starts it, and declares it in Agent Registry, where Agent Chat finds it. Diagram
   ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md)); a running agent moves to it at its next
   publication, even unchanged
   ([ADR 11](decisions/0011-an-agent-published-again-moves-to-the-deployers-image.md)).
+- A replaced agent is kept, stopped, until the new one answers, and comes back when it does not
+  ([ADR 12](decisions/0012-the-previous-agent-comes-back-when-its-replacement-does-not-start.md)).
 
 Exploration of the other runtimes: [runtime abstraction](explorations/runtime-abstraction.md).
 
