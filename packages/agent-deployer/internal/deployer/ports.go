@@ -10,11 +10,16 @@ type Runtime interface {
 	Prepare(ctx context.Context, w Workload, files []File) (workspace string, err error)
 	// Discard removes a prepared workspace that will not start.
 	Discard(workspace string) error
-	// Start replaces the agent that runs and returns once the new one answers; the agent's other workspaces are removed.
+	// Start stops the agent that runs, without removing it, and returns once the new one answers; one that does not is
+	// removed. Settle or Restore then ends the replacement.
 	Start(ctx context.Context, w Workload) error
-	// Remove stops the agent and removes its files.
+	// Settle makes the workload the agent's only one: the previous one and its files are removed.
+	Settle(ctx context.Context, w Workload) error
+	// Restore removes the workload and its files, and brings back the agent it was to replace, if any.
+	Restore(ctx context.Context, w Workload) (restored bool, err error)
+	// Remove stops the agent, settled or not, and removes its files.
 	Remove(ctx context.Context, agent string) error
-	// Instance is found only while the agent runs.
+	// Instance is found only while the agent runs, once settled.
 	Instance(ctx context.Context, agent string) (Instance, bool, error)
 	Running(ctx context.Context) (map[string]Instance, error)
 }
@@ -51,6 +56,8 @@ type Instance struct {
 	Revision string
 	Access   string
 	Endpoint string
+	// The image it was started from, as its Workload named it; Running leaves it empty.
+	Image string
 }
 
 // Catalog is the agent registry, where the chat finds the agents.

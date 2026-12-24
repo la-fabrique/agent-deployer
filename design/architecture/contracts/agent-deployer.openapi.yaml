@@ -61,9 +61,13 @@ paths:
       operationId: deployAgent
       summary: Runs the agent at this revision, or keeps it running if it already is
       description: |
-        Idempotent: the same revision restarts nothing. A new revision replaces the agent once the
-        new one answers; until then the previous one keeps answering. Answers at once; the state
-        then moves from `starting` to `ready` or `failed`.
+        Idempotent: the same revision restarts nothing, unless the access of the agent's tools or the
+        image the deployer runs the agents from has changed since the agent started. A new revision
+        replaces the agent: the previous one stops while the new one starts, and comes back when the
+        new one does not start. The groups and tools of a request at the revision that runs are
+        declared even when the agent cannot be replaced. A request that differs from the one in
+        progress for the agent replaces it.
+        Answers at once; the state then moves from `starting` to `ready` or `failed`.
       requestBody:
         required: true
         content:

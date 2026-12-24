@@ -33,7 +33,11 @@ starts it, and declares it in Agent Registry, where Agent Chat finds it. Diagram
 - The address of the company's OpenTelemetry Collector is a setting of the deployer, given to every agent;
   a tool's access cannot change it ([ADR 8](decisions/0008-a-tools-access-cannot-change-the-telemetry-of-an-installation-that-has-a-collector.md)).
 - The deployer keeps the image every agent runs from, and each release runs the image released with it
-  ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md)).
+  ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md)); a running agent moves to it at its next
+  publication, even unchanged
+  ([ADR 11](decisions/0011-an-agent-published-again-moves-to-the-deployers-image.md)).
+- A replaced agent is kept, stopped, until the new one answers, and comes back when it does not
+  ([ADR 12](decisions/0012-the-previous-agent-comes-back-when-its-replacement-does-not-start.md)).
 
 Exploration of the other runtimes: [runtime abstraction](explorations/runtime-abstraction.md).
 
@@ -77,9 +81,8 @@ Exploration of the other runtimes: [runtime abstraction](explorations/runtime-ab
 - **P3.** Any service with the `agent-publisher` role may run or remove any agent the factory published: should the
   deployer know which caller published which agent
   ([ADR 6](decisions/0006-only-a-token-with-the-agent-publisher-role-calls-the-deployer.md))?
-- **P4.** What moves a running agent to a new image: today its next start by the deployer (a new revision, or a changed
-  access of its tools). Should a request at the same revision also replace an agent that runs an older image
-  ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md))?
+- **P4.** Closed: a request at the same revision also replaces an agent that runs from another image
+  ([ADR 11](decisions/0011-an-agent-published-again-moves-to-the-deployers-image.md)).
 - **P5.** How the factory, which checks the definitions, and the deployer, which runs them, stay on compatible versions
   of Docker Agent: today both pin the same commit, by hand
   ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md)).

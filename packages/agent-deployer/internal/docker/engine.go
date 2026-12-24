@@ -29,10 +29,16 @@ type containerState struct {
 	Health     *struct{ Status string }
 }
 
+type containerConfig struct {
+	// The name the container was created from; the Image beside Config is an ID.
+	Image  string
+	Labels map[string]string
+}
+
 type containerInspect struct {
 	State        containerState
 	RestartCount int
-	Config       struct{ Labels map[string]string }
+	Config       containerConfig
 	Mounts       []containerMount
 }
 
@@ -63,6 +69,19 @@ func (e *engine) createContainer(ctx context.Context, name string, spec any) (st
 
 func (e *engine) startContainer(ctx context.Context, id string) error {
 	return e.call(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/start", nil, nil)
+}
+
+// The container is killed at once, as a forced removal does: an agent keeps nothing on its read-only root.
+func (e *engine) stopContainer(ctx context.Context, name string) error {
+	err := e.call(ctx, http.MethodPost, "/containers/"+url.PathEscape(name)+"/stop?t=0", nil, nil)
+	if errors.Is(err, errNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (e *engine) renameContainer(ctx context.Context, name, newName string) error {
+	return e.call(ctx, http.MethodPost, "/containers/"+url.PathEscape(name)+"/rename?name="+url.QueryEscape(newName), nil, nil)
 }
 
 func (e *engine) removeContainer(ctx context.Context, name string) error {
@@ -140,7 +159,8 @@ func (e *engine) send(ctx context.Context, method, path string, in any) (io.Read
 		response.Body.Close()
 		return nil, fmt.Errorf("docker %s %s: %w", method, path, errNotFound)
 	}
-	if response.StatusCode >= 300 {
+	// Docker answers 304 when the container is already started or stopped, as asked.
+	if response.StatusCode >= 300 && response.StatusCode != http.StatusNotModified {
 		defer response.Body.Close()
 		detail, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
 		return nil, fmt.Errorf("docker %s %s: HTTP %d %s", method, path, response.StatusCode, strings.TrimSpace(string(detail)))
