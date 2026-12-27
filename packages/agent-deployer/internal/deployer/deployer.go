@@ -53,7 +53,7 @@ func New(systems Systems, secrets *Secrets, config Config) *Deployer {
 func (d *Deployer) Guarantees() Guarantees { return d.config.Guarantees }
 
 // Deploy answers at once; the agent's state then moves from starting to ready or failed. A newer request for the
-// same agent replaces the one in progress.
+// same agent replaces the one in progress, unless it asks for exactly the same.
 func (d *Deployer) Deploy(ctx context.Context, deployment Deployment) (Status, error) {
 	if err := deployment.validate(); err != nil {
 		return Status{}, err
@@ -68,14 +68,14 @@ func (d *Deployer) Deploy(ctx context.Context, deployment Deployment) (Status, e
 	if err != nil {
 		return Status{}, err
 	}
-	if status, ok := d.attempts.starting(deployment.Name, deployment.Revision); ok {
+	if status, ok := d.attempts.starting(deployment); ok {
 		return status, nil
 	}
 	runCtx, cancel := context.WithTimeout(context.Background(), d.config.DeployTimeout)
 	started := &attempt{
-		revision: deployment.Revision,
-		cancel:   cancel,
-		status:   Status{Name: deployment.Name, State: Starting, ServedRevision: served.Revision},
+		deployment: deployment,
+		cancel:     cancel,
+		status:     Status{Name: deployment.Name, State: Starting, ServedRevision: served.Revision},
 	}
 	d.attempts.replace(deployment.Name, started)
 	go d.run(runCtx, started, deployment)
@@ -95,67 +95,6 @@ func (d *Deployer) run(ctx context.Context, started *attempt, deployment Deploym
 		slog.Warn("the agent's deployment failed", "agent", deployment.Name, "error", err)
 	}
 	d.attempts.finish(deployment.Name, started, err)
-}
-
-// runLocked keeps a container that already serves the revision with the tools' access the IT entered: only its
-// declaration is renewed (groups, tools), even when the vault cannot tell that access.
-func (d *Deployer) runLocked(ctx context.Context, deployment Deployment) error {
-	served, found, err := d.runtime.Instance(ctx, deployment.Name)
-	if err != nil {
-		return err
-	}
-	serves := found && served.Revision == deployment.Revision
-	access, err := d.secrets.ToolAccess(ctx, deployment.Tools)
-	if err != nil && serves {
-		// A vault out of reach does not hold back new groups; the failure still tells that the access may be stale.
-		err = fmt.Errorf("the agent keeps running with its previous tools' access: %w", err)
-		return errors.Join(err, d.catalog.Declare(ctx, listingOf(deployment, d.servedEndpoint(deployment.Name, served))))
-	}
-	if err != nil {
-		return err
-	}
-	if serves && served.Access == access.Digest {
-		if err := d.catalog.Declare(ctx, listingOf(deployment, d.servedEndpoint(deployment.Name, served))); err != nil {
-			return fmt.Errorf("the agent keeps running as it was, its declaration is not renewed: %w", err)
-		}
-		return nil
-	}
-	return d.replace(ctx, deployment, access)
-}
-
-// replace touches the agent that runs only once its replacement can start: a missing version or image, or a
-// refused LLM key, leaves it as it was. From the grant on, the vault holds the new token, which the previous container does not
-// accept: a failure then removes the agent entirely, and a retry starts from nothing.
-func (d *Deployer) replace(ctx context.Context, deployment Deployment, access ToolAccess) error {
-	workload, err := d.workloadOf(deployment, access)
-	if err != nil {
-		return err
-	}
-	files, err := d.versions.Files(ctx, deployment.Package)
-	if err != nil {
-		return err
-	}
-	workload.Workspace, err = d.runtime.Prepare(ctx, workload, files)
-	if err != nil {
-		return err
-	}
-	granted, err := d.secrets.Grant(ctx, deployment.Name, deployment.LLM.Models)
-	if err != nil {
-		return errors.Join(err, d.runtime.Discard(workload.Workspace))
-	}
-	workload.Env[provider(deployment).key] = granted.LLMKey
-	workload.Env[tokenVariable] = granted.Token
-	if err := d.runtime.Start(ctx, workload); err != nil {
-		return errors.Join(err, d.removeAll(deployment.Name))
-	}
-	if err := d.catalog.Declare(ctx, listingOf(deployment, d.imageEndpoint(deployment.Name))); err != nil {
-		return errors.Join(err, d.removeAll(deployment.Name))
-	}
-	// The agent answers and is offered: a previous key left behind is revoked by the next start or removal.
-	if err := d.secrets.RevokeKeysExcept(ctx, deployment.Name, granted.KeyID); err != nil {
-		slog.Warn("a previous LLM key of the agent is not revoked", "agent", deployment.Name, "error", err)
-	}
-	return nil
 }
 
 // The produced-agent image serves AG-UI there, behind this token, which the chat reads in the vault.

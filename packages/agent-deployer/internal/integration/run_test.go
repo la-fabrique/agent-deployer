@@ -114,6 +114,31 @@ func TestAnAgentThatDoesNotStartLeavesNothingBehind(t *testing.T) {
 	assertNothingLeft(t, name)
 }
 
+func TestThePreviousAgentAnswersAgainWhenANewRevisionDoesNotStart(t *testing.T) {
+	name := uniqueName(t)
+	first := deployment(t, "1", publishedVersion(t, name, definition))
+	deploy(t, name, first)
+
+	// A version without the agent's definition: the agent stops at once.
+	status := deploy(t, name, deployment(t, "2", publishedFiles(t, name, map[string]string{"AGENTS.md": "Answer in French.\n"})))
+
+	if status.State != "failed" || status.ServedRevision != "1" {
+		t.Fatalf("the agent is %s at revision %q: %s", status.State, status.ServedRevision, status.Reason)
+	}
+	keys := llmKeysOf(t, name)
+	if left := workspacesOf(t, name); len(keys) != 1 || len(left) != 1 {
+		t.Fatalf("want one key and one workspace, got %+v and %v", keys, left)
+	}
+	if _, found := registryAgentOf(t, name); !found {
+		t.Fatal("the registry no longer offers the agent")
+	}
+	again := deploy(t, name, first)
+	agent, code := callAgent(t, again, agentToken(t, name))
+	if again.State != "ready" || code != http.StatusOK || agent.LLMKeyHash != keys[0].Value.KeyHash {
+		t.Fatalf("the previous agent does not answer with its token and key: %s, HTTP %d", again.State, code)
+	}
+}
+
 func TestTheAgentDoesNotStartWhenTheLLMKeyRegistryRefusesItsKey(t *testing.T) {
 	name := uniqueName(t)
 	selectLLMKeyRegistryScenario(t, "read-only")

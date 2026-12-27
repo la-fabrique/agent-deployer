@@ -13,6 +13,7 @@ import (
 // Vault keeps the token each agent requires from its callers, which the chat reads there, and the access the IT
 // entered for each company tool.
 type Vault interface {
+	CheckReachable(ctx context.Context) error
 	WriteAgentToken(ctx context.Context, agent, token string) error
 	DeleteAgentToken(ctx context.Context, agent string) error
 	// The version changes at each write of the tool's access; it is empty for a tool that has none.
@@ -44,18 +45,33 @@ type Grant struct {
 	KeyID  string
 }
 
+// Grant leaves the token to StoreToken, but fails when the vault could not take it: the agent that runs would be stopped
+// for nothing.
 func (s *Secrets) Grant(ctx context.Context, agent string, models []string) (Grant, error) {
+	if err := s.vault.CheckReachable(ctx); err != nil {
+		return Grant{}, fmt.Errorf("the vault cannot store the token: %w", err)
+	}
 	key := drawSecret()
 	id, err := s.llmKeys.Declare(ctx, agent, hashOfKey(key), models)
 	if err != nil {
 		return Grant{}, fmt.Errorf("declare the LLM key: %w", err)
 	}
-	granted := Grant{LLMKey: key, KeyID: id, Token: drawSecret()}
-	if err := s.vault.WriteAgentToken(ctx, agent, granted.Token); err != nil {
-		// The request may be what stopped the write: the key is revoked whatever became of it.
-		return Grant{}, errors.Join(fmt.Errorf("store the token: %w", err), s.llmKeys.Revoke(context.WithoutCancel(ctx), id))
+	return Grant{LLMKey: key, KeyID: id, Token: drawSecret()}, nil
+}
+
+// StoreToken is called once the agent that requires this token answers: the chat reads it from then on.
+func (s *Secrets) StoreToken(ctx context.Context, agent, token string) error {
+	if err := s.vault.WriteAgentToken(ctx, agent, token); err != nil {
+		return fmt.Errorf("store the token: %w", err)
 	}
-	return granted, nil
+	return nil
+}
+
+func (s *Secrets) RevokeKey(ctx context.Context, id string) error {
+	if err := s.llmKeys.Revoke(ctx, id); err != nil {
+		return fmt.Errorf("revoke the new LLM key: %w", err)
+	}
+	return nil
 }
 
 // RevokeKeysExcept is called once the agent holding the kept key answers: until then, the previous start still

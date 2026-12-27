@@ -174,3 +174,22 @@ func TestReportsAVaultThatRefusesToGiveTheAccess(t *testing.T) {
 		t.Error("CompanyToolAccess succeeded, want the refusal")
 	}
 }
+
+func TestASealedVaultIsNotReady(t *testing.T) {
+	for status, ready := range map[int]bool{http.StatusOK: true, http.StatusServiceUnavailable: false} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/sys/health" || r.URL.Query().Get("standbyok") != "true" {
+				t.Errorf("called %s", r.URL)
+			}
+			w.WriteHeader(status)
+		}))
+		vault, err := NewVault(server.URL, "deployer-token")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := vault.CheckReachable(context.Background()); (err == nil) != ready {
+			t.Errorf("HTTP %d: err = %v, want ready %v", status, err, ready)
+		}
+		server.Close()
+	}
+}

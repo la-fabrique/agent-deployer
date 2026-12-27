@@ -31,6 +31,25 @@ func NewVault(baseURL, token string) (*Vault, error) {
 	return &Vault{baseURL: parsed, token: token, client: http.DefaultClient}, nil
 }
 
+// CheckReachable fails on a sealed vault too, which answers but stores nothing. A standby node forwards the writes.
+func (v *Vault) CheckReachable(ctx context.Context) error {
+	target := v.baseURL.JoinPath("v1", "sys", "health")
+	target.RawQuery = url.Values{"standbyok": {"true"}}.Encode()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+	if err != nil {
+		return err
+	}
+	response, err := v.client.Do(request)
+	if err != nil {
+		return fmt.Errorf("vault unreachable: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("the vault is not ready (HTTP %d)", response.StatusCode)
+	}
+	return nil
+}
+
 func (v *Vault) WriteAgentToken(ctx context.Context, agent, token string) error {
 	body, err := json.Marshal(map[string]string{"token": token})
 	if err != nil {

@@ -2,12 +2,13 @@ package deployer
 
 import (
 	"context"
+	"reflect"
 	"sync"
 )
 
-// attempt is one request to run an agent at a revision, from its acceptance to its end.
+// attempt is one request to run an agent, from its acceptance to its end.
 type attempt struct {
-	revision string
+	deployment Deployment
 	// Stops the start in progress: a newer request or a removal replaces this one.
 	cancel context.CancelFunc
 	status Status
@@ -26,12 +27,13 @@ func newAttempts() *attempts {
 	return &attempts{current: map[string]*attempt{}, locks: map[string]*sync.Mutex{}}
 }
 
-// starting is the agent's attempt still starting this revision, if any: the same request again starts nothing new.
-func (a *attempts) starting(name, revision string) (Status, bool) {
+// starting is the agent's attempt still starting for the same request, if any: that request again starts nothing new. The
+// same revision with other groups or tools is another request, which would otherwise be lost.
+func (a *attempts) starting(deployment Deployment) (Status, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	current, ok := a.current[name]
-	if !ok || current.status.State != Starting || current.revision != revision {
+	current, ok := a.current[deployment.Name]
+	if !ok || current.status.State != Starting || !reflect.DeepEqual(current.deployment, deployment) {
 		return Status{}, false
 	}
 	return current.status, true
