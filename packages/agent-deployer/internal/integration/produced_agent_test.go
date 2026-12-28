@@ -9,22 +9,34 @@ import (
 )
 
 func TestTheProducedAgentRepliesToAMessage(t *testing.T) {
-	url, token := env(t, "PRODUCED_AGENT_URL"), env(t, "PRODUCED_AGENT_TOKEN")
 	message := "How many days of leave do I have left?"
-	run := map[string]any{
-		"threadId": uniqueName(t), "runId": uniqueName(t),
-		"messages": []any{map[string]any{"id": "1", "role": "user", "content": message}},
-		"tools":    []any{}, "context": []any{}, "state": map[string]any{}, "forwardedProps": map[string]any{},
-	}
 
-	if got := send(t, http.MethodPost, url, bearer("another-token"), run); got.status != http.StatusUnauthorized {
+	if got := askProducedAgent(t, "another-token", message); got.status != http.StatusUnauthorized {
 		t.Fatalf("the agent answers without its token: HTTP %d", got.status)
 	}
-	got := send(t, http.MethodPost, url, bearer(token), run)
+	got := askProducedAgent(t, env(t, "PRODUCED_AGENT_TOKEN"), message)
 
 	events := string(got.body)
 	if got.status != http.StatusOK || !strings.Contains(events, "You said: ") || !strings.Contains(events, message) ||
 		!strings.Contains(events, "RUN_FINISHED") {
 		t.Fatalf("the agent does not reply: HTTP %d %s", got.status, events)
 	}
+}
+
+func TestTheProducedAgentOffersTheSkillsOfItsVersionToTheLLM(t *testing.T) {
+	// The LLM calls the tool only when the agent offers it, then repeats what the tool returned.
+	got := askProducedAgent(t, env(t, "PRODUCED_AGENT_TOKEN"), `call read_skill {"name":"maternity-leave"}`)
+
+	if events := string(got.body); got.status != http.StatusOK || !strings.Contains(events, "Ask for the expected date of birth") {
+		t.Fatalf("the agent does not read its skill: HTTP %d %s", got.status, events)
+	}
+}
+
+func askProducedAgent(t *testing.T, token, message string) reply {
+	t.Helper()
+	return send(t, http.MethodPost, env(t, "PRODUCED_AGENT_URL"), bearer(token), map[string]any{
+		"threadId": uniqueName(t), "runId": uniqueName(t),
+		"messages": []any{map[string]any{"id": "1", "role": "user", "content": message}},
+		"tools":    []any{}, "context": []any{}, "state": map[string]any{}, "forwardedProps": map[string]any{},
+	})
 }

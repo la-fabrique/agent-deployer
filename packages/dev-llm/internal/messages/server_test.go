@@ -30,6 +30,28 @@ func TestTheLastMessageIsRepeatedWhateverTheFormOfItsContent(t *testing.T) {
 	}
 }
 
+func TestAToolIsCalledOnlyWhenItIsOffered(t *testing.T) {
+	const messages = `"stream":true,"messages":[{"role":"user","content":"call read_skill {\"name\":\"leave\"}"}]`
+
+	offered := ask("key", `{`+messages+`,"tools":[{"name":"read_skill"}]}`).Body.String()
+	if !strings.Contains(offered, `"name":"read_skill"`) || !strings.Contains(offered, `"partial_json":"{\"name\":\"leave\"}"`) ||
+		!strings.Contains(offered, `"stop_reason":"tool_use"`) {
+		t.Errorf("the tool is not called: %s", offered)
+	}
+	if got := ask("key", `{`+messages+`}`).Body.String(); !strings.Contains(got, "You said: call read_skill") {
+		t.Errorf("a tool that is not offered is called: %s", got)
+	}
+}
+
+func TestTheResultOfAToolIsRepeated(t *testing.T) {
+	got := ask("key", `{"stream":true,"messages":[{"role":"user","content":[
+		{"type":"tool_result","tool_use_id":"toolu_dev","content":[{"type":"text","text":"Leave rules"}]}]}]}`)
+
+	if !strings.Contains(got.Body.String(), "You said: Leave rules") {
+		t.Fatalf("the result is not repeated: %s", got.Body)
+	}
+}
+
 func TestACallWithoutAKeyIsRefused(t *testing.T) {
 	if got := ask("", `{"stream":true,"messages":[{"role":"user","content":"hello"}]}`); got.Code != http.StatusUnauthorized {
 		t.Fatalf("HTTP %d", got.Code)

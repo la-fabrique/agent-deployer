@@ -9,6 +9,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=docker-agent /docker-agent /docker-agent
 USER docker-agent
 ENV TELEMETRY_ENABLED=false
+# Docker Agent looks for skills in its working directory and its user's home, not next to the definition. This variable
+# makes it read those of the published version, and only those.
+ENV DOCKER_AGENT_KIT_DIR=/definitions/.agents
 # Docker Agent opens its port before it loads the definition: only an HTTP answer proves that it serves. Every route
 # requires the token, so the 401 it gives without one is enough.
 HEALTHCHECK --interval=1s --timeout=2s --retries=30 CMD ["bash", "-c", "exec 3<>/dev/tcp/localhost/8084 && printf 'GET / HTTP/1.0\\r\\n\\r\\n' >&3 && read -r <&3"]

@@ -1,17 +1,25 @@
 // Package messages stands in for the company's LLM: it speaks the streamed Anthropic Messages API and repeats the last
-// message it is sent, so that a caller recognizes the answer to its own message.
+// message it is sent, so that a caller recognizes the answer to its own message. The message "call <tool> <JSON input>"
+// calls that tool instead, when the request offers it: its result is then the last message, repeated in turn.
 package messages
 
 import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 )
 
 type request struct {
 	Model    string    `json:"model"`
 	Stream   bool      `json:"stream"`
 	Messages []message `json:"messages"`
+	Tools    []tool    `json:"tools"`
+}
+
+type tool struct {
+	Name string `json:"name"`
 }
 
 type message struct {
@@ -29,12 +37,14 @@ func (c *content) UnmarshalJSON(raw []byte) error {
 	}
 	var blocks []struct {
 		Text string `json:"text"`
+		// Set on a tool result, whose text is one level down.
+		Content content `json:"content"`
 	}
 	if err := json.Unmarshal(raw, &blocks); err != nil {
 		return fmt.Errorf("message content: %w", err)
 	}
 	for _, block := range blocks {
-		*c += content(block.Text)
+		*c += content(block.Text) + block.Content
 	}
 	return nil
 }
@@ -60,19 +70,35 @@ func answer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
-	stream(w, asked.Model, "You said: "+string(asked.Messages[len(asked.Messages)-1].Content))
+	last := string(asked.Messages[len(asked.Messages)-1].Content)
+	if name, input, found := toolCall(last, asked.Tools); found {
+		stream(w, asked.Model, "tool_use",
+			map[string]any{"type": "tool_use", "id": "toolu_dev", "name": name, "input": map[string]any{}},
+			map[string]string{"type": "input_json_delta", "partial_json": input})
+		return
+	}
+	stream(w, asked.Model, "end_turn",
+		map[string]any{"type": "text", "text": ""},
+		map[string]string{"type": "text_delta", "text": "You said: " + last})
 }
 
-func stream(w http.ResponseWriter, model, text string) {
+func toolCall(text string, offered []tool) (name, input string, found bool) {
+	call, isCall := strings.CutPrefix(text, "call ")
+	name, input, _ = strings.Cut(call, " ")
+	isOffered := slices.ContainsFunc(offered, func(t tool) bool { return t.Name == name })
+	return name, input, isCall && isOffered && json.Valid([]byte(input))
+}
+
+func stream(w http.ResponseWriter, model, stopReason string, block map[string]any, delta map[string]string) {
 	send(w, "message_start", map[string]any{"message": map[string]any{
 		"id": "msg_dev", "type": "message", "role": "assistant", "model": model, "content": []any{},
 		"usage": map[string]int{"input_tokens": 1, "output_tokens": 0},
 	}})
-	send(w, "content_block_start", map[string]any{"index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
-	send(w, "content_block_delta", map[string]any{"index": 0, "delta": map[string]string{"type": "text_delta", "text": text}})
+	send(w, "content_block_start", map[string]any{"index": 0, "content_block": block})
+	send(w, "content_block_delta", map[string]any{"index": 0, "delta": delta})
 	send(w, "content_block_stop", map[string]any{"index": 0})
 	send(w, "message_delta", map[string]any{
-		"delta": map[string]string{"stop_reason": "end_turn"}, "usage": map[string]int{"output_tokens": 1},
+		"delta": map[string]string{"stop_reason": stopReason}, "usage": map[string]int{"output_tokens": 1},
 	})
 	send(w, "message_stop", map[string]any{})
 }

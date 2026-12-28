@@ -8,6 +8,7 @@ agents:
     model: claude
     description: HR support agent
     instruction: Answer the employees' questions about their contract and their leave.
+    skills: true
     toolsets:
       - type: filesystem
       - type: shell
