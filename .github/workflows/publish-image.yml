@@ -32,13 +32,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: ./.github/actions/docker-agent
       - id: agent-meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}/produced-agent
           tags: ${{ env.TAG_RULES }}
-      # Before the setup of buildx, whose builder does not see the Docker Agent image of the local store.
       - env:
           TAGS: ${{ steps.agent-meta.outputs.tags }}
           LABELS: ${{ steps.agent-meta.outputs.labels }}

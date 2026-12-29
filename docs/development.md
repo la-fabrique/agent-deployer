@@ -10,7 +10,7 @@ deployer. Architecture: `design/architecture/` ([model](../design/architecture/w
 | Package | Content |
 |---|---|
 | `packages/agent-deployer` | the deployer (Go module, archetype `go-service`): `cmd/agent-deployer` and `internal/`, detailed below |
-| `packages/produced-agent` | the image every published agent runs from: Docker Agent (`serve ag-ui` on port 8084, path `/ag-ui`), at the commit of la-fabrique's fork pinned in `scripts/docker-agent-build.sh`; `test/definitions` holds the agent its test starts |
+| `packages/produced-agent` | the image every published agent runs from: Docker Agent (`serve ag-ui` on port 8084, path `/ag-ui`), at the Docker release pinned in its `Dockerfile`; `test/definitions` holds the agent its test starts |
 | `packages/dev-llm` | stands in for the company's LLM (streamed Anthropic Messages API) in the test of `produced-agent`: repeats the message it is sent |
 | `packages/dev-agent` | stands in for the produced-agent image in the deployer's integration tests: serves port 8084 behind its token and tells what it was started with; stops when its version holds no definition |
 | `packages/dev-registry-llm-key` | stands in for the company's LLM key registry (management API, [contract](../design/architecture/contracts/llm-key-registry.openapi.yaml)); `PUT /scenario` with `dev`, `read-only` or `unreachable` |
@@ -40,10 +40,10 @@ In `packages/agent-deployer`:
 | `npm run check [-- <package>]` | for each Go package: gofmt, go vet (integration tests included), unit tests, file layout and size |
 | `npm run fix` | gofmt on every file |
 | `npm test` | unit tests only |
-| `npm run stack:verify [-- -run <regexp>]` | starts the stack if needed, builds `dev-agent`, `dev-llm` and `produced-agent` (Docker Agent takes minutes, once per pinned commit) and runs the integration tests inside its network; the stack stays up |
+| `npm run stack:verify [-- -run <regexp>]` | starts the stack if needed, builds `dev-agent`, `dev-llm` and `produced-agent` and runs the integration tests inside its network; the stack stays up |
 | `npm run ci:check`, `npm run ci:stack` | what the CI jobs `check` and `integration` run |
 | `npm run image:build` | builds the image `ghcr.io/la-fabrique/agent-deployer/agent-deployer:dev` |
-| `npm run produced-agent:build` | builds Docker Agent if needed, then the image `ghcr.io/la-fabrique/agent-deployer/produced-agent:dev`, which a deployer built locally runs |
+| `npm run produced-agent:build` | builds the image `ghcr.io/la-fabrique/agent-deployer/produced-agent:dev`, which a deployer built locally runs |
 | `npm run adr:compact [-- --apply]` | ADR compaction (skill `compact-adrs`) |
 | `npm run worktree:merge -- <worktree>` | merges a worktree into main (skill `merge-worktree`) |
 
@@ -86,8 +86,8 @@ deployer would start it, with `dev-llm` as its LLM.
 
 A push to main and a `vX.Y.Z` tag publish `produced-agent`, then `agent-deployer`, under the same tags. The deployer's
 image is built with the name of the produced-agent image it runs (`RELEASED_AGENT_IMAGE`): `X.Y.Z` for a release,
-`sha-<commit>` for main. Agent Factory checks the definitions with the Docker Agent it pins itself: move the commit of
-`scripts/docker-agent-build.sh` with the factory's.
+`sha-<commit>` for main. Agent Factory checks the definitions with the Docker Agent it pins itself: move the
+version in `packages/produced-agent/Dockerfile` with the factory's.
 
 ## Configuration
 
