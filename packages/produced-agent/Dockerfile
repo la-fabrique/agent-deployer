@@ -1,5 +1,5 @@
-# Built by scripts/docker-agent-build.sh at a pinned commit: the AG-UI server is not in a Docker release yet.
-FROM ai-build-docker-agent:dev AS docker-agent
+# Agent Factory checks each definition with the Docker Agent it pins itself: move this version with the factory's.
+FROM docker/docker-agent:1.174.0@sha256:fff19558c4e77af06e19e3ddef6da13455728983f00495325d8657044749a848 AS docker-agent
 
 # Image of every published agent: the definition is not baked in, the deployer mounts read-only the published version of
 # the agent's workspace and names the file to serve in AGENT_NAME.

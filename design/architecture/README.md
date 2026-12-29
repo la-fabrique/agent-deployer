@@ -84,7 +84,7 @@ Exploration of the other runtimes: [runtime abstraction](explorations/runtime-ab
 - **P4.** Closed: a request at the same revision also replaces an agent that runs from another image
   ([ADR 11](decisions/0011-an-agent-published-again-moves-to-the-deployers-image.md)).
 - **P5.** How the factory, which checks the definitions, and the deployer, which runs them, stay on compatible versions
-  of Docker Agent: today both pin the same commit, by hand
+  of Docker Agent: today each pins its own, kept in step by hand
   ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md)).
 
 ## Glossary
@@ -95,7 +95,7 @@ Exploration of the other runtimes: [runtime abstraction](explorations/runtime-ab
   agent's settings, never with a value.
 - **Published version**: the files of an agent's workspace as they were published, named by the agent and their digest;
   the factory's database keeps them and they never change.
-- **Produced-agent image**: the image every published agent runs from, Docker Agent at a pinned commit; it holds nothing
+- **Produced-agent image**: the image every published agent runs from, Docker Agent at a pinned release; it holds nothing
   of the agent.
 - **Company tool**: a tool the IT prepared for the company's agents, whose access is kept in the vault.
 - **Guarantees**: what a deployer keeps for every agent of its installation (secret outside the agent, limited

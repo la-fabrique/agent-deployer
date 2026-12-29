@@ -11,7 +11,7 @@ Chaque dossier de `packages/` est déployé seul.
 | Package | Archétype | Règles |
 |---|---|---|
 | `agent-deployer` | `go-service` : le deployer Docker, cœur commun à tous les runtimes | `go-service.md` |
-| `produced-agent` | image de tout agent publié (Docker Agent à un commit épinglé), sans code Go | aucune |
+| `produced-agent` | image de tout agent publié (Docker Agent à une version épinglée), sans code Go | aucune |
 | `dev-agent`, `dev-registry-llm-key`, `dev-llm` | `test-double` : agent publié, registre de clés LLM et LLM simulés | `test-double.md` |
 | `iam-keycloak`, `vault-openbao` | configuration de développement (realm Keycloak, vault OpenBao) | aucune |
 
