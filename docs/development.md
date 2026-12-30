@@ -102,6 +102,9 @@ The scripts and skills of a published agent may call these programs, beside the 
 | `gh` | pinned in `packages/produced-agent/Dockerfile`; it reaches GitHub only with a token in the agent's environment |
 | `node`, `npm` | Node.js LTS, pinned in `packages/produced-agent/Dockerfile`, with the npm it ships |
 
+`git config --global` and `gh` write their settings in `/tmp`, in memory and lost when the agent restarts. No identity is
+set: a script that commits first sets `user.name` and `user.email`.
+
 `npm install` works in `/work` or `/tmp`, in memory and lost when the agent restarts; `npm install -g` fails, the root is
 read-only. Nothing in these folders can be run by its path (`noexec`): the commands of an installed package fail, through
 `npx` or an npm script too. Call the package from `node`: `node node_modules/<package>/<file>.js`.

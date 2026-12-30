@@ -31,8 +31,9 @@ RUN arch="$(dpkg --print-architecture)" && case "$arch" in \
     && tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
         "node-v$NODE_VERSION-linux-$node_arch/bin" "node-v$NODE_VERSION-linux-$node_arch/lib" \
     && rm /tmp/node.tar.gz
-# The agent's user has no home, and the root is read-only: npm would fail to write its cache and its logs.
-ENV NPM_CONFIG_CACHE=/tmp/.npm NPM_CONFIG_UPDATE_NOTIFIER=false
+# The agent's user has no home, and the root is read-only: npm would fail to write its cache and its logs, git and gh
+# their settings.
+ENV NPM_CONFIG_CACHE=/tmp/.npm NPM_CONFIG_UPDATE_NOTIFIER=false GIT_CONFIG_GLOBAL=/tmp/.gitconfig GH_CONFIG_DIR=/tmp/.gh
 RUN groupadd -g 1000 docker-agent && useradd -u 1000 -g docker-agent -M -s /usr/sbin/nologin docker-agent
 COPY --from=docker-agent /docker-agent /docker-agent
 USER docker-agent

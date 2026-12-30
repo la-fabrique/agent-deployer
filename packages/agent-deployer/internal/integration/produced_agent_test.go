@@ -45,6 +45,14 @@ func TestAScriptOfTheProducedAgentRunsTheProgramsAnAgentMayCountOn(t *testing.T)
 	}
 }
 
+func TestAScriptOfTheProducedAgentSetsGitAndGhUpAndCommits(t *testing.T) {
+	got := askProducedAgent(t, env(t, "PRODUCED_AGENT_TOKEN"), "call commit {}")
+
+	if events := string(got.body); got.status != http.StatusOK || !strings.Contains(events, "committed by support-rh") {
+		t.Fatalf("the script does not commit: HTTP %d %s", got.status, events)
+	}
+}
+
 func TestAScriptToolRunsByItsPathOnlyAFileThatStartsAsAScript(t *testing.T) {
 	name := uniqueName(t)
 	status := deploy(t, name, deployment(t, "1", publishedFiles(t, name, map[string]string{
