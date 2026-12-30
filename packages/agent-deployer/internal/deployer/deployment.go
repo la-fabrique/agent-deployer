@@ -16,7 +16,9 @@ type Deployment struct {
 	Groups  []string
 	LLM     LLM
 	// Names of the registry's validated MCP servers the definition uses.
-	Tools              []string
+	Tools []string
+	// Programs the agent's scripts and skills call.
+	Programs           []string
 	RequiredGuarantees []string
 }
 
@@ -58,6 +60,8 @@ var (
 	ErrNotOurs = errors.New("the agent registry holds an agent of this name that the factory did not publish")
 	// ErrGuarantee: the agent requires a guarantee this deployer does not keep.
 	ErrGuarantee = errors.New("the agent requires a guarantee this deployer does not keep")
+	// ErrProgram: the agent needs a program that is not where this deployer runs it.
+	ErrProgram = errors.New("the agent needs a program this deployer does not give")
 	// ErrInvalid: the request cannot be run as it is.
 	ErrInvalid = errors.New("invalid deployment")
 )
@@ -92,6 +96,13 @@ func (d Deployment) validate() error {
 		return fmt.Errorf("%w: LLM provider %q is not served by the platform's LLM", ErrInvalid, d.LLM.Provider)
 	}
 	return nil
+}
+
+// The programs of the produced-agent image, installed by its Dockerfile. An image that replaces it must hold them too.
+var agentPrograms = []string{"bash", "curl", "gh", "git", "jq", "python3"}
+
+func missingPrograms(needed []string) []string {
+	return slices.DeleteFunc(slices.Clone(needed), func(program string) bool { return slices.Contains(agentPrograms, program) })
 }
 
 func (g Guarantees) missing(required []string) []string {

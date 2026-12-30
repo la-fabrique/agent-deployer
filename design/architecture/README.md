@@ -36,6 +36,8 @@ starts it, and declares it in Agent Registry, where Agent Chat finds it. Diagram
   ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md)); a running agent moves to it at its next
   publication, even unchanged
   ([ADR 11](decisions/0011-an-agent-published-again-moves-to-the-deployers-image.md)).
+- An agent may count on a fixed set of programs; one that says it needs another is refused when it is published
+  ([ADR 13](decisions/0013-an-agent-counts-on-a-fixed-set-of-programs-and-says-which-it-needs.md)).
 - A replaced agent is kept, stopped, until the new one answers, and comes back when it does not
   ([ADR 12](decisions/0012-the-previous-agent-comes-back-when-its-replacement-does-not-start.md)).
 
@@ -87,6 +89,9 @@ Exploration of the other runtimes: [runtime abstraction](explorations/runtime-ab
   of Docker Agent: today each pins its own, kept in step by hand
   ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md)).
 
+- **P6.** How an agent that works on a project gets that project's tools (`mvn`, `go`…), which the fixed set does not hold
+  ([ADR 13](decisions/0013-an-agent-counts-on-a-fixed-set-of-programs-and-says-which-it-needs.md))?
+
 ## Glossary
 
 - **Published agent**: an agent the factory, or a company pipeline, asked the deployer to run; the registry marks it
@@ -95,8 +100,8 @@ Exploration of the other runtimes: [runtime abstraction](explorations/runtime-ab
   agent's settings, never with a value.
 - **Published version**: the files of an agent's workspace as they were published, named by the agent and their digest;
   the factory's database keeps them and they never change.
-- **Produced-agent image**: the image every published agent runs from, Docker Agent at a pinned release; it holds nothing
-  of the agent.
+- **Produced-agent image**: the image every published agent runs from, Docker Agent at a pinned release and the programs
+  an agent may count on; it holds nothing of the agent.
 - **Company tool**: a tool the IT prepared for the company's agents, whose access is kept in the vault.
 - **Guarantees**: what a deployer keeps for every agent of its installation (secret outside the agent, limited
   egress, isolation).

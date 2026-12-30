@@ -12,3 +12,12 @@ agents:
     toolsets:
       - type: filesystem
       - type: shell
+      - type: script
+        shell:
+          run_program:
+            description: Runs a program an agent may count on
+            cmd: ${program} --version >/dev/null && echo "${program} runs"
+            args:
+              program:
+                type: string
+            required: [program]

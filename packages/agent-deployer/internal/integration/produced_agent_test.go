@@ -32,6 +32,16 @@ func TestTheProducedAgentOffersTheSkillsOfItsVersionToTheLLM(t *testing.T) {
 	}
 }
 
+func TestAScriptOfTheProducedAgentRunsTheProgramsAnAgentMayCountOn(t *testing.T) {
+	for _, program := range []string{"bash", "git", "gh", "python3", "curl", "jq"} {
+		got := askProducedAgent(t, env(t, "PRODUCED_AGENT_TOKEN"), `call run_program {"program":"`+program+`"}`)
+
+		if events := string(got.body); got.status != http.StatusOK || !strings.Contains(events, program+" runs") {
+			t.Errorf("the script does not run %s: HTTP %d %s", program, got.status, events)
+		}
+	}
+}
+
 func askProducedAgent(t *testing.T, token, message string) reply {
 	t.Helper()
 	return send(t, http.MethodPost, env(t, "PRODUCED_AGENT_URL"), bearer(token), map[string]any{

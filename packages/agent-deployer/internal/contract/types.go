@@ -2,7 +2,7 @@ package contract
 
 import "github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/deployer"
 
-// The contract's JSON documents; the fields the deployer does not act on yet (settings, needs, telemetry) are ignored.
+// The contract's JSON documents; the fields the deployer does not act on yet (settings, telemetry, the other needs) are ignored.
 // So are engine and entry, whatever they hold: earlier callers still send them, but the deployer knows the image it
 // runs and where that image answers.
 type agentDeployment struct {
@@ -16,7 +16,10 @@ type agentDeployment struct {
 		Provider string   `json:"provider"`
 		Models   []string `json:"models"`
 	} `json:"llm"`
-	Tools              []string `json:"tools"`
+	Tools []string `json:"tools"`
+	Needs struct {
+		Programs []string `json:"programs"`
+	} `json:"needs"`
 	RequiredGuarantees []string `json:"requiredGuarantees"`
 }
 
@@ -28,6 +31,7 @@ func (a agentDeployment) toDeployment(name string) deployer.Deployment {
 		Groups:             a.Groups,
 		LLM:                deployer.LLM{Provider: a.LLM.Provider, Models: a.LLM.Models},
 		Tools:              a.Tools,
+		Programs:           a.Needs.Programs,
 		RequiredGuarantees: a.RequiredGuarantees,
 	}
 }

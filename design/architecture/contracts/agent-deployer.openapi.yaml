@@ -83,8 +83,8 @@ paths:
               schema: { $ref: "#/components/schemas/AgentStatus" }
         "409":
           description: |
-            The agent requires a guarantee this deployer does not keep, or the registry holds an
-            agent of this name that the factory did not publish
+            The agent requires a guarantee this deployer does not keep or needs a program it does not
+            give, or the registry holds an agent of this name that the factory did not publish
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -232,6 +232,13 @@ components:
           type: object
           properties:
             nativeTools: { type: array, items: { type: string, enum: [shell, filesystem] } }
+            programs:
+              type: array
+              description: |
+                Programs the agent's scripts and skills call, beyond the basic text and file commands.
+                The deployer refuses one it does not give, and its answer names those it gives. Absent
+                or empty, nothing is checked.
+              items: { type: string }
             scratchSpaceMb: { type: integer }
             cpu: { type: number }
             memoryMb: { type: integer }
@@ -279,5 +286,5 @@ components:
           companyVariables: [STAGING_BASE_URL]
           companySecrets: [GITHUB_TOKEN_DOC]
           agentVariables: { REPO_NAME: doc-produit }
-        needs: { nativeTools: [shell, filesystem], startTimeoutSeconds: 120 }
+        needs: { nativeTools: [shell, filesystem], programs: [python3], startTimeoutSeconds: 120 }
         requiredGuarantees: [secretOutsideAgent, limitedEgress]
