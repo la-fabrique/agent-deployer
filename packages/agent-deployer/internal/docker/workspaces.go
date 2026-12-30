@@ -24,7 +24,7 @@ func (w workspaces) checkWritable() error {
 }
 
 // create returns the new folder, relative to the volume. The agent's user is not the deployer's: it must be able to
-// read everything.
+// read everything, and to run the executable files.
 func (w workspaces) create(agent string, files []deployer.File) (string, error) {
 	parent := filepath.Join(w.dir, agent)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
@@ -82,7 +82,11 @@ func writeAll(folder string, files []deployer.File) error {
 
 // Synced to the disk: after a crash of the host, Docker starts the agent again from these files, without the deployer.
 func write(root *os.Root, file deployer.File) error {
-	created, err := root.OpenFile(file.Path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	mode := os.FileMode(0o644)
+	if file.Executable {
+		mode = 0o755
+	}
+	created, err := root.OpenFile(file.Path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}

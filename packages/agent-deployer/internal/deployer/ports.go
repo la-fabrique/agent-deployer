@@ -34,6 +34,8 @@ type Versions interface {
 type File struct {
 	Path    string
 	Content []byte
+	// The agent may run it by its path.
+	Executable bool
 }
 
 // Workload is one agent at one revision, as the runtime starts it.

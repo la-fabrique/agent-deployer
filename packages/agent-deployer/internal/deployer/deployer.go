@@ -61,6 +61,9 @@ func (d *Deployer) Deploy(ctx context.Context, deployment Deployment) (Status, e
 	if missing := d.config.Guarantees.missing(deployment.RequiredGuarantees); len(missing) > 0 {
 		return Status{}, fmt.Errorf("%w: %v", ErrGuarantee, missing)
 	}
+	if missing := missingPrograms(deployment.Programs); len(missing) > 0 {
+		return Status{}, fmt.Errorf("%w: %q; it gives %q", ErrProgram, missing, AgentPrograms)
+	}
 	if err := d.checkOurs(ctx, deployment.Name); err != nil {
 		return Status{}, err
 	}
@@ -101,6 +104,7 @@ func (d *Deployer) run(ctx context.Context, started *attempt, deployment Deploym
 const (
 	agentPort     = 8084
 	agentPath     = "/ag-ui"
+	agentProtocol = "AGUI"
 	tokenVariable = "AGUI_TOKEN"
 )
 
@@ -134,8 +138,11 @@ func (d *Deployer) workloadOf(deployment Deployment, access ToolAccess) (Workloa
 	}, nil
 }
 
-func listingOf(deployment Deployment, endpoint Endpoint) Listing {
-	return Listing{Name: deployment.Name, Groups: deployment.Groups, Tools: deployment.Tools, Endpoint: endpoint}
+func (d *Deployer) listingOf(deployment Deployment) Listing {
+	return Listing{
+		Name: deployment.Name, Groups: deployment.Groups, Tools: deployment.Tools,
+		Endpoint: Endpoint{Host: d.runtime.Host(deployment.Name), Port: agentPort, Path: agentPath, Protocol: agentProtocol},
+	}
 }
 
 // Status is nil for an agent this deployer neither runs nor starts.

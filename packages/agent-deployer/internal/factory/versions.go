@@ -19,7 +19,7 @@ import (
 const readTimeout = 30 * time.Second
 
 // One statement sees one state of the database: the files of a version are never read half removed.
-const versionFiles = `SELECT path, content FROM agent_files_v1.published_version_files WHERE agent = $1 AND digest = $2`
+const versionFiles = `SELECT path, content, executable FROM agent_files_v1.published_version_files WHERE agent = $1 AND digest = $2`
 
 type Versions struct{ config *pgx.ConnConfig }
 

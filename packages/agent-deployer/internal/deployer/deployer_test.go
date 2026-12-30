@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -137,6 +138,21 @@ func TestRefusesAnAgentThatRequiresAMissingGuarantee(t *testing.T) {
 
 	if _, err := f.deployer.Deploy(context.Background(), deployment); !errors.Is(err, ErrGuarantee) {
 		t.Fatalf("err = %v, want ErrGuarantee", err)
+	}
+}
+
+func TestRefusesAnAgentThatNeedsAProgramItsImageDoesNotHold(t *testing.T) {
+	f := newFixture()
+	deployment := supportRh("r1")
+	deployment.Programs = []string{"git", "mvn"}
+
+	_, err := f.deployer.Deploy(context.Background(), deployment)
+	if !errors.Is(err, ErrProgram) || !strings.Contains(err.Error(), `["mvn"]`) {
+		t.Fatalf("err = %v, want ErrProgram naming mvn alone", err)
+	}
+	deployment.Programs = []string{"git", "gh", "python3"}
+	if _, err := f.deployer.Deploy(context.Background(), deployment); err != nil {
+		t.Fatalf("an agent that needs programs of its image is refused: %v", err)
 	}
 }
 

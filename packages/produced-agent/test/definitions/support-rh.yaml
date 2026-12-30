@@ -12,3 +12,30 @@ agents:
     toolsets:
       - type: filesystem
       - type: shell
+      - type: script
+        shell:
+          run_program:
+            description: Runs a program an agent may count on
+            cmd: ${program} --version >/dev/null && echo "${program} runs"
+            args:
+              program:
+                type: string
+            required: [program]
+          commit:
+            description: Commits with git, set up with gh to reach GitHub
+            cmd: |
+              set -e
+              git config --global user.name support-rh
+              git config --global user.email support-rh@example.com
+              GH_TOKEN=unused gh auth setup-git
+              cd "$(mktemp -d)"
+              git init --quiet
+              git commit --quiet --allow-empty --message first
+              git log --format='committed by %an'
+          run_file:
+            description: Runs a file by its path
+            cmd: ${path}
+            args:
+              path:
+                type: string
+            required: [path]

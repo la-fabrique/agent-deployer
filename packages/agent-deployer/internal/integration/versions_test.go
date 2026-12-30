@@ -31,7 +31,7 @@ func publishedFiles(t *testing.T, agent string, contents map[string]string) vers
 	t.Helper()
 	var files []core.File
 	for path, content := range contents {
-		files = append(files, core.File{Path: path, Content: []byte(content)})
+		files = append(files, core.File{Path: path, Content: []byte(content), Executable: strings.HasPrefix(content, "#!")})
 	}
 	digest := factory.Digest(files)
 	writeVersion(t, agent, digest, files)
@@ -48,8 +48,8 @@ func writeVersion(t *testing.T, agent, digest string, files []core.File) {
 	}
 	defer database.Close(ctx)
 	for _, file := range files {
-		if _, err := database.Exec(ctx, "INSERT INTO agent_files_v1.published_version_files (agent, digest, path, content) VALUES ($1, $2, $3, $4)",
-			agent, digest, file.Path, file.Content); err != nil {
+		if _, err := database.Exec(ctx, "INSERT INTO agent_files_v1.published_version_files (agent, digest, path, content, executable) VALUES ($1, $2, $3, $4, $5)",
+			agent, digest, file.Path, file.Content, file.Executable); err != nil {
 			t.Fatal(err)
 		}
 	}

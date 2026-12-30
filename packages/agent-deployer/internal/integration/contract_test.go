@@ -4,6 +4,7 @@ package integration
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -46,6 +47,20 @@ func TestAnAgentRequiringAGuaranteeTheDeployerDoesNotKeepIsRefused(t *testing.T)
 
 	if got := deployer(t, http.MethodPut, "/agents/"+name, request); got.status != http.StatusConflict {
 		t.Fatalf("HTTP %d %s", got.status, got.body)
+	}
+}
+
+func TestAnAgentThatNeedsAProgramTheDeployerDoesNotGiveIsRefused(t *testing.T) {
+	name := uniqueName(t)
+	request := deployment(t, "1", publishedVersion(t, name, definition))
+	request["needs"] = map[string]any{"programs": []string{"git", "mvn"}}
+
+	got := deployer(t, http.MethodPut, "/agents/"+name, request)
+	if got.status != http.StatusConflict || !strings.Contains(string(got.body), "mvn") {
+		t.Fatalf("HTTP %d %s", got.status, got.body)
+	}
+	if got := deployer(t, http.MethodGet, "/agents/"+name, nil); got.status != http.StatusNotFound {
+		t.Fatalf("the refused agent has a state: HTTP %d %s", got.status, got.body)
 	}
 }
 

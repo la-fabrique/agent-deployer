@@ -73,6 +73,7 @@ caller ──PUT /agents──▶ agent-deployer ──▶ agent-docker-proxy �
   [contract](../design/architecture/contracts/agent-files.v1.sql), and the integration tests fill it. The contract is an
   exact copy of the same file in Agent Factory: copy it again when it changes there, never edit it here. A version
   must exist before its agent is deployed. `npm run stack:down` removes the volume.
+- The agent can run by its path a file the factory tells `executable` (its content starts with `#!`), and no other.
 - `LLM_BASE_URL` defaults to an address that answers nothing: `dev-agent` calls no LLM. To deploy a real agent, set it
   and run `npm run produced-agent:build` first.
 
@@ -88,6 +89,31 @@ A push to main and a `vX.Y.Z` tag publish `produced-agent`, then `agent-deployer
 image is built with the name of the produced-agent image it runs (`RELEASED_AGENT_IMAGE`): `X.Y.Z` for a release,
 `sha-<commit>` for main. Agent Factory checks the definitions with the Docker Agent it pins itself: move the
 version in `packages/produced-agent/Dockerfile` with the factory's.
+
+### Programs of an agent
+
+The scripts and skills of a published agent may call these programs, beside the basic commands of Debian (`sed`, `grep`,
+`tar`…):
+
+| Program | Version |
+|---|---|
+| `bash`, `curl`, `git`, `jq`, `python3` (standard library only, no `pip`) | those of Debian 12 |
+| `gh` | pinned in `packages/produced-agent/Dockerfile`; it reaches GitHub only with a token in the agent's environment |
+| `node`, `npm` | Node.js LTS, pinned in `packages/produced-agent/Dockerfile`, with the npm it ships |
+
+`git config --global` and `gh` write their settings in `/tmp`, in memory and lost when the agent restarts. No identity is
+set: a script that commits first sets `user.name` and `user.email`.
+
+`npm install` works in `/work` or `/tmp`, in memory and lost when the agent restarts; `npm install -g` fails, the root is
+read-only. Nothing in these folders can be run by its path (`noexec`): the commands of an installed package fail, through
+`npx` or an npm script too. Call the package from `node`: `node node_modules/<package>/<file>.js`.
+
+A deployment names those its agent calls in `needs.programs`. The deployer refuses (409) a program outside this list, and
+its answer names the missing ones and the list. It does not read the definition: without `needs.programs`, nothing is
+checked and the agent fails at its first call. Name only programs of the table: a basic command would be refused.
+
+To add a program, change together `packages/produced-agent/Dockerfile`, `AgentPrograms` in
+`internal/deployer/deployment.go` and this table; the integration test runs each program of `AgentPrograms`.
 
 ## Configuration
 
@@ -110,7 +136,7 @@ version in `packages/produced-agent/Dockerfile` with the factory's.
 | `FACTORY_DATABASE_URL` | the factory's PostgreSQL database, required; its role only needs to read `agent_files_v1.published_version_files` |
 | `AGENT_FILES_VOLUME` | the Docker name of the volume mounted on `/agent-files` in the deployer, where it creates the agents' files, required. The deployer inspects its own container at startup and stops if another volume is mounted there or if it cannot write in it: do not set `hostname` on its container |
 | `AGENT_START_TIMEOUT_SECONDS` | how long an agent may take to answer, 60 by default |
-| `PUBLISHED_AGENT_IMAGE` | the image every agent runs from, which must serve AG-UI on port 8084, path `/ag-ui`; by default the produced-agent image released with the deployer |
+| `PUBLISHED_AGENT_IMAGE` | the image every agent runs from, which must serve AG-UI on port 8084, path `/ag-ui`, and hold the [programs of an agent](#programs-of-an-agent), which the deployer does not check; by default the produced-agent image released with the deployer |
 | `DEPLOYER_ADDRESS` | listen address, `:8080` by default |
 
 What other systems read, and must not change without a decision: the contract, the vault paths

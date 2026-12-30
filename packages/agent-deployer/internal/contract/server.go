@@ -89,7 +89,7 @@ func authenticated(callers Callers, next http.Handler) http.Handler {
 // The detail is read by the agent creator: it says why, never a secret's value.
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, deployer.ErrNotOurs), errors.Is(err, deployer.ErrGuarantee):
+	case errors.Is(err, deployer.ErrNotOurs), errors.Is(err, deployer.ErrGuarantee), errors.Is(err, deployer.ErrProgram):
 		write(w, http.StatusConflict, problem{Title: err.Error()})
 	case errors.Is(err, deployer.ErrInvalid):
 		write(w, http.StatusUnprocessableEntity, problem{Title: err.Error()})

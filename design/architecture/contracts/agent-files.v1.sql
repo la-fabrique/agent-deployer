@@ -7,6 +7,8 @@
 --   * One row per file. path is relative to the agent's folder, with / as separator, without an empty, . or .. segment;
 --     no path is both a file and a folder. A segment takes 255 bytes at most, a path 1024.
 --     content holds the exact bytes. Modes, links and empty folders are not kept.
+--   * executable is true when content starts with the two bytes "#!", and only then: the file is a program the agent
+--     may run. It adds nothing to the digests, which cover content.
 --   * The definition is the file <agent>.yaml.
 --   * A published version is complete and committed before the deployer is asked to run it, and never changes. It is
 --     removed only with its agent. need.md is not in it.
@@ -16,6 +18,7 @@
 -- What a reader does
 --   * It reads all the files in one SELECT, naming the columns, and ignores a column it does not know.
 --   * It checks the digest before it uses the files, and each path before it writes it.
+--   * It creates a file whose executable is true with the right to run it, and no other file with it.
 --
 -- Digests, in lowercase hexadecimal, without the "sha256:" prefix of the agent deployer's API
 --   * Published version: SHA-256 over all its files, sorted by the UTF-8 bytes of path; for each one, path, a zero
@@ -39,17 +42,19 @@ CREATE SCHEMA agent_files_v1;
 
 -- Read by the agent deployer: package.reference and package.digest of the deployment name the version.
 CREATE TABLE agent_files_v1.published_version_files (
-    agent   text  NOT NULL,
-    digest  text  NOT NULL,
-    path    text  NOT NULL,
-    content bytea NOT NULL,
+    agent      text    NOT NULL,
+    digest     text    NOT NULL,
+    path       text    NOT NULL,
+    content    bytea   NOT NULL,
+    executable boolean NOT NULL,
     PRIMARY KEY (agent, digest, path)
 );
 
 -- Read by the evaluator.
 CREATE TABLE agent_files_v1.draft_files (
-    agent   text  NOT NULL,
-    path    text  NOT NULL,
-    content bytea NOT NULL,
+    agent      text    NOT NULL,
+    path       text    NOT NULL,
+    content    bytea   NOT NULL,
+    executable boolean NOT NULL,
     PRIMARY KEY (agent, path)
 );
