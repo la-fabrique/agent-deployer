@@ -18,7 +18,7 @@ func (d *Deployer) runLocked(ctx context.Context, deployment Deployment) error {
 	}
 	access, err := d.secrets.ToolAccess(ctx, deployment.Tools)
 	if err == nil && found && d.isUpToDate(served, deployment, access) {
-		if err := d.catalog.Declare(ctx, listingOf(deployment, d.servedEndpoint(deployment.Name, served))); err != nil {
+		if err := d.catalog.Declare(ctx, d.listingOf(deployment)); err != nil {
 			return fmt.Errorf("the agent keeps running as it was, its declaration is not renewed: %w", err)
 		}
 		return nil
@@ -45,7 +45,7 @@ func (d *Deployer) renewIfServed(deployment Deployment) error {
 	if err != nil || !found || served.Revision != deployment.Revision {
 		return err
 	}
-	return d.catalog.Declare(ctx, listingOf(deployment, d.servedEndpoint(deployment.Name, served)))
+	return d.catalog.Declare(ctx, d.listingOf(deployment))
 }
 
 // replace touches the agent that runs only once its replacement can start: a missing version or image, a refused LLM key
@@ -80,7 +80,7 @@ func (d *Deployer) startAndOffer(ctx context.Context, deployment Deployment, wor
 	if err := d.runtime.Start(ctx, workload); err != nil {
 		return err
 	}
-	if err := d.catalog.Declare(ctx, listingOf(deployment, d.imageEndpoint(deployment.Name))); err != nil {
+	if err := d.catalog.Declare(ctx, d.listingOf(deployment)); err != nil {
 		return err
 	}
 	// A write stopped halfway would leave unknown which token the vault holds.

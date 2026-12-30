@@ -33,7 +33,7 @@ starts it, and declares it in Agent Registry, where Agent Chat finds it. Diagram
 - The address of the company's OpenTelemetry Collector is a setting of the deployer, given to every agent;
   a tool's access cannot change it ([ADR 8](decisions/0008-a-tools-access-cannot-change-the-telemetry-of-an-installation-that-has-a-collector.md)).
 - The deployer keeps the image every agent runs from, and each release runs the image released with it
-  ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md)); a running agent moves to it at its next
+  ([ADR 14](decisions/0014-the-contract-no-longer-names-the-image-nor-its-entry.md)); a running agent moves to it at its next
   publication, even unchanged
   ([ADR 11](decisions/0011-an-agent-published-again-moves-to-the-deployers-image.md)).
 - An agent may count on a fixed set of programs; one that says it needs another is refused when it is published
@@ -87,7 +87,7 @@ Exploration of the other runtimes: [runtime abstraction](explorations/runtime-ab
   ([ADR 11](decisions/0011-an-agent-published-again-moves-to-the-deployers-image.md)).
 - **P5.** How the factory, which checks the definitions, and the deployer, which runs them, stay on compatible versions
   of Docker Agent: today each pins its own, kept in step by hand
-  ([ADR 9](decisions/0009-the-deployer-keeps-the-image-the-agents-run-from.md)).
+  ([ADR 14](decisions/0014-the-contract-no-longer-names-the-image-nor-its-entry.md)).
 
 - **P6.** How an agent that works on a project gets that project's tools (`mvn`, `go`…), which the fixed set does not hold
   ([ADR 13](decisions/0013-an-agent-counts-on-a-fixed-set-of-programs-and-says-which-it-needs.md))?

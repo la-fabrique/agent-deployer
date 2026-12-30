@@ -180,13 +180,7 @@ components:
         revision:
           type: string
           description: Changes with the package or the names of settings, never with a setting's value
-        engine:
-          deprecated: true
-          description: Ignored, whatever it holds; the deployer knows the produced-agent image it runs
         package: { $ref: "#/components/schemas/Package" }
-        entry:
-          deprecated: true
-          description: Ignored, whatever it holds; the deployer knows the port and path its image serves
         auth:
           description: How the chat authenticates to the agent
           oneOf:

@@ -3,8 +3,6 @@ package contract
 import "github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/deployer"
 
 // The contract's JSON documents; the fields the deployer does not act on yet (settings, telemetry, the other needs) are ignored.
-// So are engine and entry, whatever they hold: earlier callers still send them, but the deployer knows the image it
-// runs and where that image answers.
 type agentDeployment struct {
 	Revision string `json:"revision"`
 	Package  struct {

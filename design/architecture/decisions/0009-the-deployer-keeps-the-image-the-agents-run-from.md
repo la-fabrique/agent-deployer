@@ -1,9 +1,9 @@
 ---
-status: accepted
+status: superseded
 date: 2026-12-23
 elements: [dockerDeployer, publishedAgent, agentFactory, imageRegistry]
 supersedes: null
-superseded-by: null
+superseded-by: "0014"
 ---
 # 0009. The deployer keeps the image the agents run from
 
