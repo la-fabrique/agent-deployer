@@ -62,7 +62,7 @@ func (d *Deployer) Deploy(ctx context.Context, deployment Deployment) (Status, e
 		return Status{}, fmt.Errorf("%w: %v", ErrGuarantee, missing)
 	}
 	if missing := missingPrograms(deployment.Programs); len(missing) > 0 {
-		return Status{}, fmt.Errorf("%w: %q; it gives %q", ErrProgram, missing, agentPrograms)
+		return Status{}, fmt.Errorf("%w: %q; it gives %q", ErrProgram, missing, AgentPrograms)
 	}
 	if err := d.checkOurs(ctx, deployment.Name); err != nil {
 		return Status{}, err

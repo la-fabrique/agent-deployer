@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	core "github.com/la-fabrique/agent-deployer/packages/agent-deployer/internal/deployer"
 )
 
 func TestTheProducedAgentRepliesToAMessage(t *testing.T) {
@@ -33,7 +35,7 @@ func TestTheProducedAgentOffersTheSkillsOfItsVersionToTheLLM(t *testing.T) {
 }
 
 func TestAScriptOfTheProducedAgentRunsTheProgramsAnAgentMayCountOn(t *testing.T) {
-	for _, program := range []string{"bash", "git", "gh", "python3", "curl", "jq"} {
+	for _, program := range core.AgentPrograms {
 		got := askProducedAgent(t, env(t, "PRODUCED_AGENT_TOKEN"), `call run_program {"program":"`+program+`"}`)
 
 		if events := string(got.body); got.status != http.StatusOK || !strings.Contains(events, program+" runs") {

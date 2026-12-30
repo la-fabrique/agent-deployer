@@ -103,8 +103,8 @@ A deployment names those its agent calls in `needs.programs`. The deployer refus
 its answer names the missing ones and the list. It does not read the definition: without `needs.programs`, nothing is
 checked and the agent fails at its first call. Name only programs of the table: a basic command would be refused.
 
-To add a program, change together `packages/produced-agent/Dockerfile`, `agentPrograms` in
-`internal/deployer/deployment.go`, the integration test and this table.
+To add a program, change together `packages/produced-agent/Dockerfile`, `AgentPrograms` in
+`internal/deployer/deployment.go` and this table; the integration test runs each program of `AgentPrograms`.
 
 ## Configuration
 
