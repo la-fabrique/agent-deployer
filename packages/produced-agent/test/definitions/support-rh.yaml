@@ -21,3 +21,10 @@ agents:
               program:
                 type: string
             required: [program]
+          run_file:
+            description: Runs a file by its path
+            cmd: ${path}
+            args:
+              path:
+                type: string
+            required: [path]

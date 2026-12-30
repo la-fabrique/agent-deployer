@@ -16,6 +16,7 @@ func prepare(t *testing.T, runtime *Runtime, definition string) deployer.Workloa
 	workspace, err := runtime.Prepare(context.Background(), workload, []deployer.File{
 		{Path: "support-rh.yaml", Content: []byte(definition)},
 		{Path: ".agents/skills/leave/SKILL.md", Content: []byte("Leave rules\n")},
+		{Path: "scripts/prepare.sh", Content: []byte("#!/bin/sh\n"), Executable: true},
 	})
 	if err != nil {
 		t.Fatalf("Prepare: %v", err)
@@ -41,12 +42,14 @@ func (r *Runtime) definitionIn(workspace string) string {
 	return string(content)
 }
 
-func TestAnyUserReadsTheFilesOfTheVersion(t *testing.T) {
+func TestAnyUserReadsTheFilesOfTheVersionAndRunsItsExecutableOnes(t *testing.T) {
 	runtime, _ := newRuntime(t)
 
 	folder := filepath.Join(runtime.config.FilesDir, prepare(t, runtime, "agents: {}\n").Workspace)
 
-	for path, want := range map[string]os.FileMode{"": 0o755, ".agents/skills/leave": 0o755, ".agents/skills/leave/SKILL.md": 0o644} {
+	for path, want := range map[string]os.FileMode{
+		"": 0o755, ".agents/skills/leave": 0o755, ".agents/skills/leave/SKILL.md": 0o644, "scripts/prepare.sh": 0o755,
+	} {
 		info, err := os.Stat(filepath.Join(folder, path))
 		if err != nil || info.Mode().Perm() != want {
 			t.Errorf("%q: %v, err %v, want mode %v", path, info, err, want)

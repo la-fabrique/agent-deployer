@@ -31,7 +31,7 @@ func publishedFiles(t *testing.T, agent string, contents map[string]string) vers
 	t.Helper()
 	var files []core.File
 	for path, content := range contents {
-		files = append(files, core.File{Path: path, Content: []byte(content)})
+		files = append(files, core.File{Path: path, Content: []byte(content), Executable: strings.HasPrefix(content, "#!")})
 	}
 	digest := factory.Digest(files)
 	writeVersion(t, agent, digest, files)
@@ -48,8 +48,8 @@ func writeVersion(t *testing.T, agent, digest string, files []core.File) {
 	}
 	defer database.Close(ctx)
 	for _, file := range files {
-		if _, err := database.Exec(ctx, "INSERT INTO agent_files_v1.published_version_files (agent, digest, path, content) VALUES ($1, $2, $3, $4)",
-			agent, digest, file.Path, file.Content); err != nil {
+		if _, err := database.Exec(ctx, "INSERT INTO agent_files_v1.published_version_files (agent, digest, path, content, executable) VALUES ($1, $2, $3, $4, $5)",
+			agent, digest, file.Path, file.Content, file.Executable); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -58,13 +58,18 @@ func writeVersion(t *testing.T, agent, digest string, files []core.File) {
 
 func unpublish(t *testing.T, agent, digest string) {
 	t.Helper()
+	asFactory(t, "DELETE FROM agent_files_v1.published_version_files WHERE agent = $1 AND digest = $2", agent, digest)
+}
+
+func asFactory(t *testing.T, statement string, arguments ...any) {
+	t.Helper()
 	ctx := context.Background()
 	database, err := pgx.Connect(ctx, env(t, "FACTORY_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer database.Close(ctx)
-	if _, err := database.Exec(ctx, "DELETE FROM agent_files_v1.published_version_files WHERE agent = $1 AND digest = $2", agent, digest); err != nil {
+	if _, err := database.Exec(ctx, statement, arguments...); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -90,6 +95,25 @@ func TestTheAgentIsGivenEveryFileOfItsVersion(t *testing.T) {
 	}
 	if skill, err := os.ReadFile(filepath.Join(folders[0], ".agents/skills/leave/SKILL.md")); err != nil || string(skill) != "Leave rules\n" {
 		t.Fatalf("skill %q, err %v", skill, err)
+	}
+}
+
+func TestAnAgentIsStillGivenItsFilesByAFactoryThatDoesNotTellTheExecutableOnes(t *testing.T) {
+	name := uniqueName(t)
+	v := publishedFiles(t, name, map[string]string{name + ".yaml": definition, "scripts/prepare.sh": "#!/bin/sh\n"})
+	asFactory(t, "ALTER TABLE agent_files_v1.published_version_files RENAME COLUMN executable TO not_served")
+	t.Cleanup(func() {
+		asFactory(t, "ALTER TABLE agent_files_v1.published_version_files RENAME COLUMN not_served TO executable")
+	})
+
+	status := deploy(t, name, deployment(t, "1", v))
+
+	folders := workspacesOf(t, name)
+	if status.State != "ready" || len(folders) != 1 {
+		t.Fatalf("the agent is %s (%s), its folders: %v", status.State, status.Reason, folders)
+	}
+	if script, err := os.Stat(filepath.Join(folders[0], "scripts/prepare.sh")); err != nil || script.Mode().Perm() != 0o644 {
+		t.Fatalf("script %v, err %v, want it without the right to run", script, err)
 	}
 }
 

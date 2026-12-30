@@ -73,6 +73,8 @@ caller ──PUT /agents──▶ agent-deployer ──▶ agent-docker-proxy �
   [contract](../design/architecture/contracts/agent-files.v1.sql), and the integration tests fill it. The contract is an
   exact copy of the same file in Agent Factory: copy it again when it changes there, never edit it here. A version
   must exist before its agent is deployed. `npm run stack:down` removes the volume.
+- The agent can run by its path a file the factory tells `executable` (its content starts with `#!`), and no other. With a
+  factory that does not serve this column yet, the agent starts but none of its files can be run by its path.
 - `LLM_BASE_URL` defaults to an address that answers nothing: `dev-agent` calls no LLM. To deploy a real agent, set it
   and run `npm run produced-agent:build` first.
 

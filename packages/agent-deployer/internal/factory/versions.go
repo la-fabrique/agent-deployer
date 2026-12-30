@@ -19,7 +19,11 @@ import (
 const readTimeout = 30 * time.Second
 
 // One statement sees one state of the database: the files of a version are never read half removed.
-const versionFiles = `SELECT path, content FROM agent_files_v1.published_version_files WHERE agent = $1 AND digest = $2`
+// An earlier factory serves no executable column: the name then resolves to the one of not_served, false.
+const versionFiles = `SELECT version.path, version.content, version.executable
+FROM (SELECT false AS executable) AS not_served, LATERAL (
+    SELECT path, content, executable FROM agent_files_v1.published_version_files WHERE agent = $1 AND digest = $2
+) AS version`
 
 type Versions struct{ config *pgx.ConnConfig }
 

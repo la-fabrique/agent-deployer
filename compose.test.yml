@@ -54,6 +54,8 @@ services:
       ANTHROPIC_BASE_URL: http://dev-llm:8080
     volumes:
       - ./packages/produced-agent/test/definitions:/definitions:ro
+      # The files the deployer creates for the agents, at the path the tests know: this agent runs them as its own.
+      - deployer-agent-files:/agent-files:ro
     read_only: true
     tmpfs:
       - /tmp
