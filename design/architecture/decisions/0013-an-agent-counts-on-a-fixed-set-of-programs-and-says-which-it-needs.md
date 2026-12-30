@@ -23,7 +23,7 @@ its first command in front of the person using it.
 
 ## Decision
 
-The `produced-agent` image holds `bash`, `curl`, `gh`, `git`, `jq` and `python3`. In the contract, the optional
+The `produced-agent` image holds `bash`, `curl`, `gh`, `git`, `jq`, `node`, `npm` and `python3`. In the contract, the optional
 `needs.programs` names the programs the agent calls. The deployer answers 409 when one is outside the set, naming the
 missing ones and the set. Without the field, nothing is checked.
 

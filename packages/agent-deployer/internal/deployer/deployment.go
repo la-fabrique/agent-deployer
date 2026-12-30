@@ -100,7 +100,7 @@ func (d Deployment) validate() error {
 
 // AgentPrograms are those of the produced-agent image, installed by its Dockerfile. An image that replaces it must hold
 // them too.
-var AgentPrograms = []string{"bash", "curl", "gh", "git", "jq", "python3"}
+var AgentPrograms = []string{"bash", "curl", "gh", "git", "jq", "node", "npm", "python3"}
 
 func missingPrograms(needed []string) []string {
 	return slices.DeleteFunc(slices.Clone(needed), func(program string) bool { return slices.Contains(AgentPrograms, program) })

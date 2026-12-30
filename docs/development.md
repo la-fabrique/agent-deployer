@@ -100,6 +100,11 @@ The scripts and skills of a published agent may call these programs, beside the 
 |---|---|
 | `bash`, `curl`, `git`, `jq`, `python3` (standard library only, no `pip`) | those of Debian 12 |
 | `gh` | pinned in `packages/produced-agent/Dockerfile`; it reaches GitHub only with a token in the agent's environment |
+| `node`, `npm` | Node.js LTS, pinned in `packages/produced-agent/Dockerfile`, with the npm it ships |
+
+`npm install` works in `/work` or `/tmp`, in memory and lost when the agent restarts; `npm install -g` fails, the root is
+read-only. Nothing in these folders can be run by its path (`noexec`): the commands of an installed package fail, through
+`npx` or an npm script too. Call the package from `node`: `node node_modules/<package>/<file>.js`.
 
 A deployment names those its agent calls in `needs.programs`. The deployer refuses (409) a program outside this list, and
 its answer names the missing ones and the list. It does not read the definition: without `needs.programs`, nothing is
